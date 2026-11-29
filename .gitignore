@@ -1,0 +1,25 @@
+﻿# 虚拟环境
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+
+# 截图临时产物
+_shot_*.png
+_smoke_*.png
+
+# 编辑器
+.vscode/*
+!.vscode/settings.json
+.idea/
+
+# 第三方参考源码：只作阅读对照，不入库
+pcl参考/
+
+# 插件运行时配置
+plugins/*/config.json
+plugins/*/*.json.tmp
+# 大体积录屏：只作本地参考，不入库（需要时再单独加）
+documents/*.mp4

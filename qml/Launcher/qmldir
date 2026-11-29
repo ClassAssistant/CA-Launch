@@ -1,0 +1,22 @@
+﻿module Launcher
+
+singleton Theme 1.0 Theme.qml
+
+Main 1.0 Main.qml
+
+Icon 1.0 Icon.qml
+PButton 1.0 PButton.qml
+PDialog 1.0 PDialog.qml
+PCard 1.0 PCard.qml
+Switch 1.0 Switch.qml
+Reveal 1.0 Reveal.qml
+WindowButton 1.0 WindowButton.qml
+TabButton 1.0 TabButton.qml
+TopBar 1.0 TopBar.qml
+SideItem 1.0 SideItem.qml
+SideBar 1.0 SideBar.qml
+
+HomePage 1.0 HomePage.qml
+PluginPage 1.0 PluginPage.qml
+AutomationPage 1.0 AutomationPage.qml
+AboutPage 1.0 AboutPage.qml

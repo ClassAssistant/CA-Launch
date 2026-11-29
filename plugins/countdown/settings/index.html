@@ -1,0 +1,66 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>高考倒计时 · 设置</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="page">
+    <!-- 头部 -->
+    <header class="head">
+      <img class="head-icon" src="../icon.svg" alt="" />
+      <div class="head-text">
+        <h1>高考倒计时</h1>
+        <p class="sub">显示「距离 XXXX 年高考还有 N 天」的悬浮窗<span class="ver" id="ver"></span></p>
+      </div>
+    </header>
+
+    <!-- 未连接启动器时的提示条 -->
+    <div class="banner" id="offline" hidden>
+      当前页面没有连接到启动器（比如直接用浏览器打开），设置只能看、不能保存。
+    </div>
+
+    <!-- 年份 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>高考年份</h2>
+        <span class="hint">每年 8 月 1 日自动 +1，当天只推一次</span>
+      </div>
+      <div class="row">
+        <label for="year">目标年份</label>
+        <select id="year" class="control"></select>
+      </div>
+      <p class="preview" id="preview">—</p>
+    </section>
+
+    <!-- 外观 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>悬浮窗外观</h2>
+        <span class="hint">白底、无边框；数值越小越透</span>
+      </div>
+      <div class="row">
+        <label for="opacity">不透明度</label>
+        <div class="slider-wrap">
+          <input id="opacity" class="slider" type="range" min="0.3" max="1" step="0.05" />
+          <output id="opacity-val" class="slider-val">70%</output>
+        </div>
+      </div>
+    </section>
+
+    <!-- 操作 -->
+    <footer class="foot">
+      <button class="btn ghost" id="reset" type="button">还原</button>
+      <div class="spacer"></div>
+      <button class="btn" id="preview-btn" type="button">打开倒计时</button>
+      <button class="btn primary" id="save" type="button">保存设置</button>
+    </footer>
+
+    <p class="status" id="status" role="status"></p>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
