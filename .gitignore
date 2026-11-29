@@ -11,12 +11,14 @@ _shot_*.png
 _smoke_*.png
 
 # 编辑器
-.vscode/*
-!.vscode/settings.json
+.vscode/
 .idea/
 
 # 第三方参考源码：只作阅读对照，不入库
 pcl参考/
+
+# 个人规划 / 调研材料：留在本地，不入库
+documents/
 
 # 插件运行时配置
 plugins/*/config.json

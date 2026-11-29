@@ -54,7 +54,13 @@ python main.py
 | 自动化 | MSP 管理 / 自动化编辑 | 节点列表 / 步骤列表 + 流程画布 |
 | 关于 | 关于 / 开源许可 | 版本信息 / 许可说明 |
 
-其余截图在 [docs/screenshots](docs/screenshots)：`plugins` `market` `msp` `editor` `about` `license`。
+其余页面：
+
+| | |
+|---|---|
+| ![插件市场](docs/screenshots/market.png) | ![MSP 管理](docs/screenshots/msp.png) |
+| ![自动化编辑](docs/screenshots/editor.png) | ![关于](docs/screenshots/about.png) |
+| ![开源许可](docs/screenshots/license.png) | |
 
 ## 首页右下角的插件加载状态
 
@@ -203,7 +209,7 @@ launcher/
 │  ├─ PButton.qml PCard.qml Switch.qml Icon.qml WindowButton.qml
 │  └─ HomePage / PluginPage / AutomationPage / AboutPage
 ├─ docs/screenshots/
-├─ documents/               方案文档与脑图
+├─ docs/技术方案.md          技术方案：插件设置形态、MSP 选型、PCL 复刻结论
 └─ pcl参考/                  PCL2 源码，仅作参考，不参与构建
 ```
 
