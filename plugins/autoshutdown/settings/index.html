@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>自动关机 · 设置</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="page">
+    <header class="head">
+      <img class="head-icon" src="../icon.svg" alt="" />
+      <div class="head-text">
+        <h1>自动关机</h1>
+        <p class="sub">到点弹窗提醒，倒计时结束自动关机<span class="ver" id="ver"></span></p>
+      </div>
+    </header>
+
+    <div class="banner" id="offline" hidden>
+      当前页面没有连接到启动器（比如直接用浏览器打开），设置只能看、不能保存。
+    </div>
+
+    <!-- 当前状态 -->
+    <section class="card status-card">
+      <div class="status-main">
+        <div class="status-label" id="status-label">下次关机</div>
+        <div class="status-time" id="status-time">—</div>
+        <div class="status-meta" id="status-meta">—</div>
+      </div>
+      <div class="status-badge" id="status-badge">已启用</div>
+    </section>
+
+    <!-- 开关 -->
+    <section class="card">
+      <div class="row row-switch">
+        <div>
+          <div class="row-title">启用自动关机</div>
+          <div class="row-desc">关闭后不会触发，设置仍然保留</div>
+        </div>
+        <label class="switch">
+          <input type="checkbox" id="enabled" />
+          <span class="track"><span class="knob"></span></span>
+        </label>
+      </div>
+    </section>
+
+    <!-- 时间 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>关机时间</h2>
+        <span class="hint">每天到点提醒一次</span>
+      </div>
+
+      <div class="row">
+        <label for="time">时间</label>
+        <input id="time" class="control time-input" type="time" step="60" />
+      </div>
+
+      <div class="row row-check">
+        <label>重复</label>
+        <label class="check">
+          <input type="checkbox" id="daily" />
+          <span>每天重复（关闭后只在今天生效一次）</span>
+        </label>
+      </div>
+
+      <p class="note" id="time-note"></p>
+    </section>
+
+    <!-- 提醒窗口 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>提醒窗口</h2>
+        <span class="hint">倒计时期间可以取消关机</span>
+      </div>
+
+      <div class="row">
+        <label for="countdown">倒计时</label>
+        <div class="num-wrap">
+          <input id="countdown" class="control num-input" type="number" min="5" max="300" step="1" />
+          <span class="unit">秒</span>
+        </div>
+      </div>
+
+      <div class="row row-check">
+        <label>测试模式</label>
+        <label class="check">
+          <input type="checkbox" id="dryRun" />
+          <span>倒计时结束后<span class="warn">不真正关机</span>，只走流程（首次使用建议先打开）</span>
+        </label>
+      </div>
+
+      <div class="actions">
+        <button class="btn" id="preview-btn" type="button">试一试（弹一次窗口）</button>
+      </div>
+    </section>
+
+    <p class="note foot-note">
+      提醒依赖插件在后台运行：启动器关闭时插件会一起退出，届时到点不会关机。
+    </p>
+
+    <footer class="foot">
+      <button class="btn ghost" id="reset" type="button">还原</button>
+      <div class="spacer"></div>
+      <button class="btn primary" id="save" type="button">保存设置</button>
+    </footer>
+
+    <p class="status" id="status" role="status"></p>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

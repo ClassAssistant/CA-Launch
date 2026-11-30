@@ -1,0 +1,17 @@
+{
+  "id": "autoshutdown",
+  "name": "自动关机",
+  "version": "1.0.0",
+  "author": "课堂助手",
+  "description": "到设定时间弹出提醒窗口，倒计时结束后自动关机；倒计时期间可以取消。",
+  "icon": "icon.svg",
+  "runtime": "python",
+  "entry": "autoshutdown.py",
+  "settings": {
+    "type": "html",
+    "entry": "settings/index.html",
+    "title": "自动关机"
+  },
+  "tags": ["课堂", "系统", "工具"],
+  "homepage": ""
+}

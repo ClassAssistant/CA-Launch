@@ -138,13 +138,17 @@ plugins/countdown/
 **加一个插件** = 在 `plugins/` 下新建目录 + 写 `plugin.json` + 放入口文件（+ 可选设置页），
 重启启动器后「插件管理」会自动列出来。
 
-内置示例插件：[倒计时](plugins/countdown/README.md)——考试（高考 / 中考 / 期末考）或任意日期（春节 / 国庆），
-文字用 `{year}` `{days}` 等占位符自定义，设置页是 HTML 的。
+内置两个示例插件：
+
+- **[倒计时](plugins/countdown/README.md)**——考试（高考 / 中考 / 期末考）或任意日期（春节 / 国庆），
+  文字用 `{year}` `{days}` 等占位符自定义；
+- **[自动关机](plugins/autoshutdown/README.md)**——到点弹窗提醒，20 秒可取消，倒计时结束自动关机。
 
 | | |
 |---|---|
 | ![插件管理](docs/screenshots/plugins.png) | ![插件设置页](docs/screenshots/plugin-settings.png) |
 | ![倒计时窗口](docs/screenshots/plugin-countdown.png) | ![节日倒计时](docs/screenshots/plugin-countdown-festival.png) |
+| ![关机提醒](docs/screenshots/plugin-autoshutdown.png) | ![自动关机设置](docs/screenshots/plugin-autoshutdown-settings.png) |
 
 ## 动效
 
@@ -196,7 +200,8 @@ launcher/
 ├─ tools/make_class_image.py 班级图片生成脚本（可换成真实班级照）
 ├─ plugin_store.py          插件扫描 / 配置读写 / 进程管理 / 设置页本地托管
 ├─ plugins/                 已安装的插件（一个插件一个目录）
-│  └─ countdown/            示例插件：高考倒计时
+│  ├─ countdown/            示例插件：通用倒计时（考试 / 节日）
+│  └─ autoshutdown/         示例插件：自动关机（定时 + 20 秒可取消提醒）
 ├─ tools/build_shaders.ps1   把 roundmask.frag 编译成 .qsb
 ├─ qml/Launcher/roundmask.frag      圆角裁切着色器源码
 ├─ qml/Launcher/roundmask.frag.qsb  编译产物（qsb --qt6）
