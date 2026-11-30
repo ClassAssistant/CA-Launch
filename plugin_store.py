@@ -296,7 +296,7 @@ class PluginStore(QObject):
         if plugin_dir is None:
             return "{}"
         try:
-            text = (plugin_dir / CONFIG_NAME).read_text(encoding="utf-8")
+            text = (plugin_dir / CONFIG_NAME).read_text(encoding="utf-8-sig")
             json.loads(text)
             return text
         except (OSError, json.JSONDecodeError):
@@ -317,7 +317,7 @@ class PluginStore(QObject):
         # 与已有配置合并：设置页只提交它认识的字段，其余（如 last_modified）保留
         existing: dict = {}
         try:
-            loaded = json.loads((plugin_dir / CONFIG_NAME).read_text(encoding="utf-8"))
+            loaded = json.loads((plugin_dir / CONFIG_NAME).read_text(encoding="utf-8-sig"))
             if isinstance(loaded, dict):
                 existing = loaded
         except (OSError, json.JSONDecodeError):

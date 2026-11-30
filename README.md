@@ -138,12 +138,14 @@ plugins/countdown/
 **加一个插件** = 在 `plugins/` 下新建目录 + 写 `plugin.json` + 放入口文件（+ 可选设置页），
 重启启动器后「插件管理」会自动列出来。
 
-内置示例插件：[高考倒计时](plugins/countdown/README.md)（悬浮窗 + HTML 设置页）。
+内置示例插件：[倒计时](plugins/countdown/README.md)——考试（高考 / 中考 / 期末考）或任意日期（春节 / 国庆），
+文字用 `{year}` `{days}` 等占位符自定义，设置页是 HTML 的。
 
 | | |
 |---|---|
 | ![插件管理](docs/screenshots/plugins.png) | ![插件设置页](docs/screenshots/plugin-settings.png) |
-| ![倒计时窗口](docs/screenshots/plugin-countdown.png) | |
+| ![倒计时窗口](docs/screenshots/plugin-countdown.png) | ![节日倒计时](docs/screenshots/plugin-countdown-festival.png) |
+
 ## 动效
 
 进入页面（或切换顶部标签 / 二级标签）时：

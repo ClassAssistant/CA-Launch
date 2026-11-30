@@ -1,16 +1,45 @@
-﻿# 高考倒计时（课堂助手插件）
+﻿# 倒计时（课堂助手插件）
 
-无边框悬浮小窗，显示「距离 XXXX 年高考还有 N 天」。从电子课表项目的
-`schedule_countdown.py` 抽出来，改成课堂助手启动器的插件。
+无边框悬浮小窗，显示「距离 XXXX 年高考还有 N 天」这类倒计时。
+**内容不限高考**：中考、期末考、春节、国庆、生日……只要是某个日期都能倒计时，
+显示的两行文字也都由你决定。
 
-![效果](docs/plugin-countdown.png)
+| 考试类 | 日期类 |
+|---|---|
+| ![高考](../../docs/screenshots/plugin-countdown.png) | ![国庆](../../docs/screenshots/plugin-countdown-festival.png) |
 
-## 行为
+## 两种模式
 
-- 白底、无边框、半透明（默认 70%），按屏幕分辨率等比放大字号；
-- 鼠标拖拽移动，`Esc` 关闭；
-- 每年 **8 月 1 日**自动把高考年份 +1，且当天只推一次；
-- 高考日期固定按 **6 月 7 日**算，天数按日期差计算（一天之内数值稳定）。
+| 模式 | 适用 | 行为 |
+|---|---|---|
+| `exam`（考试） | 高考、中考、期末考… | 显示年份；**每年 8 月 1 日自动把年份 +1**（当天只推一次） |
+| `date`（日期） | 春节、国庆、纪念日… | 可开「每年重复」：日期过了自动算下一年；关掉就固定在那个日期 |
+
+天数一律按**日期差**计算（不含时刻），所以一天之内数值稳定。
+
+## 文字自定义
+
+两行文字都是模板，占位符写法与 **Python 的 `str.format` 相同**：
+
+| 占位符 | 含义 | 示例 |
+|---|---|---|
+| `{name}` | 事件名称 | 高考 |
+| `{year}` | 目标年份 | 2027 |
+| `{month}` / `{day}` | 目标月 / 日 | 6 / 7 |
+| `{days}` | 剩余天数 | 189 |
+| `{date}` | 目标日期 | 2027-06-07 |
+
+例子：
+
+```
+第一行  距离{year}年{name}还有        第二行  {days}天
+第一行  {name} · {year}/{month}/{day}  第二行  还剩 {days} 天
+第一行  还有{days}天就是{name}了        第二行  {date}
+```
+
+- `{{` `}}` 是转义，会原样显示成一个花括号；
+- 写了不认识的占位符（比如 `{foo}`）**不会报错**，原样显示；
+- 文字太长时窗口会**自动缩小字号**，不会顶出边界。
 
 ## 目录结构
 
@@ -19,47 +48,63 @@ countdown/
 ├─ plugin.json          清单
 ├─ countdown.py         入口（可独立运行）
 ├─ config.json          配置（首次保存设置后生成）
-├─ icon.svg             图标
+├─ icon.svg
 └─ settings/
    ├─ index.html        设置页（HTML 形式）
    ├─ style.css
    └─ app.js
 ```
 
-## plugin.json
+## 配置
 
 ```json
 {
-  "id": "countdown",              // 必须与目录名一致
-  "name": "高考倒计时",
-  "version": "1.0.0",
-  "author": "课堂助手",
-  "description": "…",
-  "icon": "icon.svg",
-  "runtime": "python",
-  "entry": "countdown.py",
-  "settings": {
-    "type": "html",               // html = 宿主嵌入 HTML 设置页
-    "entry": "settings/index.html",
-    "title": "高考倒计时"
-  }
+  "name": "高考",
+  "mode": "exam",
+  "year": 2027,
+  "month": 6,
+  "day": 7,
+  "repeat": true,
+  "title": "距离{year}年{name}还有",
+  "unit": "{days}天",
+  "opacity": 0.7,
+  "last_modified": ""
 }
 ```
 
-`settings.type` 是本项目约定的两种形态之一：
-
-| type | 含义 |
+| 字段 | 说明 |
 |---|---|
-| `html` | 插件只提供 HTML 设置页，由启动器托管并在标签里打开（本插件用的这种） |
-| `native` | 插件自带设置窗口，启动器只负责调起它的入口（本期只登记，没有实现跳转） |
+| `name` | 事件名称（≤20 字），对应 `{name}` |
+| `mode` | `exam` 或 `date` |
+| `year` / `month` / `day` | 目标日期；`exam` 模式下 `year` 是考试年，`date` 模式下是起始年 |
+| `repeat` | 仅 `date` 模式：日期过了是否顺延到下一年 |
+| `title` / `unit` | 两行文字的模板 |
+| `opacity` | 悬浮窗不透明度（0.1–1.0） |
+| `last_modified` | 最后一次改年份的日期，保证 8 月 1 日只自动推一次 |
+
+> 旧版配置（`{"gk_year": 2027, "opacity": 0.7}`）会自动迁移成高考，不需要手动改。
+
+## 热更新
+
+窗口开着的时候改配置，不用重启：
+
+- 插件每 0.8 秒看一次 `config.json` 的修改时间，变了就重新读并应用；
+- 所以设置页点「保存设置」后，桌面上那个悬浮窗会立刻变。
+
+## 退出行为
+
+- 启动器退出时会把所有插件收掉（宿主侧 `stopAll()`）；
+- 插件本身还有父进程看门狗：启动器拉起它时会传 `--parent-pid`，
+  每 2 秒检查一次宿主还在不在，宿主没了（含被强杀）就自己关闭；
+- 窗口一关（Esc / 看门狗 / 宿主停止）进程就退出，不会留后台。
 
 ## 运行
 
 由启动器拉起（推荐）：
 
 ```
-launcher/plugins/countdown/ 放进 launcher/plugins/ 下即可，
-启动器「插件管理 → 打开」会执行 python countdown.py。
+plugins/countdown/ 放进 launcher/plugins/ 下，
+「插件管理 → 打开」会执行 python countdown.py --parent-pid <启动器 pid>
 ```
 
 也可以直接跑：
@@ -67,10 +112,9 @@ launcher/plugins/countdown/ 放进 launcher/plugins/ 下即可，
 ```powershell
 .\.venv\Scripts\python.exe plugins\countdown\countdown.py
 .\.venv\Scripts\python.exe plugins\countdown\countdown.py --status
-# {"gk_year": 2027, "days": 190, "exam_date": "2027-06-07", "opacity": 0.7}
+# {"name":"高考","mode":"exam","days":189,"target":"2027-06-07",
+#  "title":"距离2027年高考还有","unit":"189天","text":"距离2027年高考还有189天","opacity":0.7}
 ```
-
-`--status` 只打印一行 JSON，方便宿主或脚本读取当前状态。
 
 ## 设置页（HTML）
 
@@ -84,46 +128,22 @@ launcher/plugins/countdown/ 放进 launcher/plugins/ 下即可，
 | `POST /api/stop?plugin=countdown` | 停止插件 |
 
 启动器在 `127.0.0.1` 的随机端口上托管整个插件目录，所以设置页里的相对路径
-（`style.css`、`../icon.svg`）都能正常加载，也不存在跨域问题。
+（`style.css`、`../icon.svg`、`../plugin.json`）都能正常加载，也不存在跨域问题。
 
 直接用浏览器打开 `settings/index.html` 时接口不可用，页面会自动进入只读模式
 （能看、不能保存），方便单独调样式。
 
-## 热更新
+### 春节这类农历节日
 
-窗口开着的时候改配置，不用重启：
-
-- 插件每 0.8 秒看一次 `config.json` 的修改时间，变了就重新读并应用
-  （年份、不透明度、天数立刻更新）；
-- 所以设置页点「保存设置」后，桌面上那个悬浮窗会直接变。
-
-## 退出行为
-
-- 启动器退出时会把所有插件收掉（宿主侧 `stopAll()`）；
-- 插件本身还有父进程看门狗：启动器拉起它时会传 `--parent-pid`，
-  每 2 秒检查一次宿主还在不在，宿主没了（含被强杀）就自己关闭；
-- 窗口一关（Esc / 看门狗 / 宿主停止）进程就退出，不会留后台。
-
-## 配置
-
-```json
-{
-  "gk_year": 2027,
-  "opacity": 0.7,
-  "last_modified": "2026-08-01"
-}
-```
-
-- `gk_year`：目标高考年份（2026–2075）；
-- `opacity`：悬浮窗不透明度（0.3–1.0）；
-- `last_modified`：最后一次改年份的日期，用来保证 8 月 1 日只自动推一次。
+程序只认公历日期。春节、端午、中秋按农历，所以设置里选「春节」预设后，
+**请把日期改成当年的实际公历日期**（预设里填的是下一个春节）。
 
 ## 想改成 native 设置页？
 
 把 `plugin.json` 的 `settings` 改成：
 
 ```json
-"settings": { "type": "native", "entry": "settings.py", "title": "高考倒计时" }
+"settings": { "type": "native", "entry": "settings.py", "title": "倒计时" }
 ```
 
 插件的 `settings.py` 自己弹设置窗口即可——启动器侧只需要实现「调用 entry」这一步

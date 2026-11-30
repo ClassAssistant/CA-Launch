@@ -1,17 +1,17 @@
 {
   "id": "countdown",
-  "name": "高考倒计时",
-  "version": "1.0.0",
+  "name": "倒计时",
+  "version": "1.1.0",
   "author": "课堂助手",
-  "description": "无边框悬浮窗显示「距离 XXXX 年高考还有 N 天」，每年 8 月 1 日自动把年份推后一年。",
+  "description": "无边框悬浮窗倒计时：高考、中考、期末考，或春节、国庆等任意日期。显示文字可用 {name} {year} {days} 等占位符自定义。",
   "icon": "icon.svg",
   "runtime": "python",
   "entry": "countdown.py",
   "settings": {
     "type": "html",
     "entry": "settings/index.html",
-    "title": "高考倒计时"
+    "title": "倒计时"
   },
-  "tags": ["课堂", "倒计时"],
+  "tags": ["课堂", "倒计时", "工具"],
   "homepage": ""
 }

@@ -1,38 +1,115 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>高考倒计时 · 设置</title>
+  <title>倒计时 · 设置</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
   <main class="page">
-    <!-- 头部 -->
     <header class="head">
       <img class="head-icon" src="../icon.svg" alt="" />
       <div class="head-text">
-        <h1>高考倒计时</h1>
-        <p class="sub">显示「距离 XXXX 年高考还有 N 天」的悬浮窗<span class="ver" id="ver"></span></p>
+        <h1 id="head-title">倒计时</h1>
+        <p class="sub">考试、节日、纪念日都能倒计时<span class="ver" id="ver"></span></p>
       </div>
     </header>
 
-    <!-- 未连接启动器时的提示条 -->
     <div class="banner" id="offline" hidden>
       当前页面没有连接到启动器（比如直接用浏览器打开），设置只能看、不能保存。
     </div>
 
-    <!-- 年份 -->
+    <!-- 快速开始 -->
     <section class="card">
       <div class="card-head">
-        <h2>高考年份</h2>
-        <span class="hint">每年 8 月 1 日自动 +1，当天只推一次</span>
+        <h2>快速开始</h2>
+        <span class="hint">选一个场景，再按需要改</span>
       </div>
+      <div class="chips" id="presets"></div>
+      <p class="note" id="preset-note"></p>
+    </section>
+
+    <!-- 内容 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>倒计时内容</h2>
+        <span class="hint">名称会和模板里的 {name} 对应</span>
+      </div>
+
       <div class="row">
-        <label for="year">目标年份</label>
+        <label for="name">名称</label>
+        <input id="name" class="control" maxlength="20" placeholder="高考 / 春节 / 中考…" />
+      </div>
+
+      <div class="row">
+        <label>类型</label>
+        <div class="seg" id="mode">
+          <button type="button" data-mode="exam">考试（显示年份）</button>
+          <button type="button" data-mode="date">日期（节日 / 纪念日）</button>
+        </div>
+      </div>
+
+      <div class="row" id="row-year">
+        <label for="year" id="year-label">年份</label>
         <select id="year" class="control"></select>
       </div>
-      <p class="preview" id="preview">—</p>
+
+      <div class="row">
+        <label>日期</label>
+        <div class="date-row">
+          <select id="month" class="control"></select>
+          <span class="unit">月</span>
+          <select id="day" class="control"></select>
+          <span class="unit">日</span>
+        </div>
+      </div>
+
+      <div class="row" id="row-repeat">
+        <label>每年重复</label>
+        <label class="check">
+          <input type="checkbox" id="repeat" />
+          <span>日期过了自动顺延到下一年（春节、国庆这类打开）</span>
+        </label>
+      </div>
+
+      <p class="note" id="mode-note"></p>
+    </section>
+
+    <!-- 显示文字 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>显示文字</h2>
+        <span class="hint">和 Python 的 str.format 一样用 {} 占位</span>
+      </div>
+
+      <div class="row">
+        <label for="title">第一行</label>
+        <input id="title" class="control" maxlength="40" placeholder="距离{year}年{name}还有" />
+      </div>
+
+      <div class="row">
+        <label for="unit">第二行</label>
+        <input id="unit" class="control" maxlength="30" placeholder="{days}天" />
+      </div>
+
+      <div class="placeholders">
+        可用占位符：
+        <button type="button" class="ph" data-ph="{name}">{name}</button>
+        <button type="button" class="ph" data-ph="{year}">{year}</button>
+        <button type="button" class="ph" data-ph="{month}">{month}</button>
+        <button type="button" class="ph" data-ph="{day}">{day}</button>
+        <button type="button" class="ph" data-ph="{days}">{days}</button>
+        <button type="button" class="ph" data-ph="{date}">{date}</button>
+      </div>
+
+      <div class="preview-wrap">
+        <div class="preview">
+          <div class="pv-title" id="pv-title">距离2027年高考还有</div>
+          <div class="pv-days" id="pv-days">189天</div>
+        </div>
+        <p class="pv-meta" id="pv-meta"></p>
+      </div>
     </section>
 
     <!-- 外观 -->
@@ -50,7 +127,6 @@
       </div>
     </section>
 
-    <!-- 操作 -->
     <footer class="foot">
       <button class="btn ghost" id="reset" type="button">还原</button>
       <div class="spacer"></div>
