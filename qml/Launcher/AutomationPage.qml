@@ -30,6 +30,23 @@ Item {
             mspStatus = MspGraph.status
     }
 
+    // 切到这一个子页时强制让网页重新拉一次节点表。
+    // 原因：网页自己每 5 秒轮询一次，但只在 document 可见时跑；而且启动器刚打开时
+    // 插件往往还没注册完，页面若停在首帧就会显示"没有节点"的旧快照。
+    function refreshGraph() {
+        if (!mspReady)
+            return
+        graphView.runJavaScript(
+            "(function(){var b=document.getElementById('refreshBtn');if(b)b.click();})()")
+    }
+
+    Timer {
+        id: refreshDelay
+        interval: 1200
+        repeat: false
+        onTriggered: page.refreshGraph()
+    }
+
     Timer {
         interval: 500
         repeat: true
@@ -38,9 +55,15 @@ Item {
     }
 
     // 切页签时左栏和内容一起入场；只是切左侧标签时，左栏不动，只有右侧弹入
-    onActiveChanged: if (active) { replaySidebar(); replayContent(); syncMsp() }
-    onSubIndexChanged: replayContent()
+    onActiveChanged: if (active) { replaySidebar(); replayContent(); syncMsp(); page.scheduleRefresh() }
+    onSubIndexChanged: { replayContent(); page.scheduleRefresh() }
+    onMspReadyChanged: if (mspReady) page.scheduleRefresh()
     Component.onCompleted: { replaySidebar(); replayContent(); syncMsp() }
+
+    function scheduleRefresh() {
+        if (mspReady && subIndex === 0)
+            refreshDelay.restart()
+    }
 
     function replaySidebar() {
         sidebar.replay()
@@ -179,6 +202,7 @@ Item {
 
                 WebEngineView {
                     id: graphView
+                    objectName: "graphView"
                     anchors.fill: parent
                     visible: page.mspReady
                     url: page.mspReady ? page.mspUrl : "about:blank"
