@@ -50,6 +50,7 @@
 · `_on_time_tick` 是 Qt 信号槽，运行在**主线程**，在里面调 `node.publish()` 是安全的。
 """
 import sys
+import json
 import logging
 import re
 from datetime import date, datetime, time as dtime, timedelta
@@ -104,27 +105,80 @@ class _UiRelay(QObject):
 
 
 # ================================================================
-#  节点注册目录 —— 统一放在启动器项目的 .msp/nodes 下
+#  运行设置（Config/msp.json）与节点注册目录
 # ================================================================
-def _nodes_dir() -> str:
-    """返回启动器的 MSP 节点注册目录（见 msp_paths.py 与 README 的约定）。
+SETTINGS_PATH: Path = Path(__file__).resolve().parent / 'Config' / 'msp.json'
 
-    课表作为插件运行在 `<启动器>/plugins/schedule/`，往上三层就是启动器根目录。
-    取不到 msp_paths 时退回自己算，保证单独运行也能用。
-    """
-    base = Path(__file__).resolve().parents[2]
-    if str(base) not in sys.path:
-        sys.path.insert(0, str(base))
+
+def load_settings() -> Dict[str, Any]:
+    """读取 MSP 开关配置；缺失时按默认（启用）处理。"""
     try:
-        from msp_paths import nodes_dir as _dir
-        return _dir()
-    except ImportError:
-        path = base / ".msp" / "nodes"
+        data = json.loads(SETTINGS_PATH.read_text(encoding='utf-8-sig'))
+        if isinstance(data, dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def save_settings(data: Dict[str, Any]) -> bool:
+    """写回 MSP 配置（只保留我们认识的键）。"""
+    payload = {'enabled': bool(data.get('enabled', True))}
+    try:
+        SETTINGS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        SETTINGS_PATH.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=4) + '\n',
+            encoding='utf-8')
+        return True
+    except OSError as exc:
+        logger.warning(f"[MSP] 写配置失败：{exc}")
+        return False
+
+
+def msp_enabled() -> bool:
+    """MSP 节点是否启用（默认启用）。"""
+    return bool(load_settings().get('enabled', True))
+
+
+def set_msp_enabled(flag: bool) -> bool:
+    """设置是否启用 MSP 节点（下次启动生效）。"""
+    return save_settings({'enabled': bool(flag)})
+
+
+def _launcher_root() -> Optional[Path]:
+    """若课表跑在课堂助手启动器的插件目录里，返回启动器根目录。"""
+    try:
+        base = Path(__file__).resolve().parents[2]
+    except IndexError:
+        return None
+    # 启动器根目录的特征：有 msp_paths.py（节点目录的唯一约定）
+    if (base / 'msp_paths.py').is_file():
+        return base
+    return None
+
+
+def _nodes_dir() -> str:
+    """节点声明文件放哪：
+
+    1. 有课堂助手启动器的环境 → 用启动器的 `<启动器>/.msp/nodes`；
+    2. 独立运行（没有启动器）→ 用课表自己的 `<课表目录>/.msp/nodes`。
+    """
+    launcher = _launcher_root()
+    if launcher is not None:
+        if str(launcher) not in sys.path:
+            sys.path.insert(0, str(launcher))
         try:
-            path.mkdir(parents=True, exist_ok=True)
-        except OSError:
+            from msp_paths import nodes_dir as _dir
+            return _dir()
+        except ImportError:
             pass
-        return str(path)
+
+    local = Path(__file__).resolve().parent / '.msp' / 'nodes'
+    try:
+        local.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        pass
+    return str(local)
 
 
 # ================================================================
@@ -144,6 +198,43 @@ class MSPBridge:
     # ---- 信号路径（域.实体.动作，便于对端用 schedule.** 一次性订阅）----
     SIG_CLASS_START: str = 'schedule.class.start'
     SIG_CLASS_END: str = 'schedule.class.end'
+
+    # ---- 对外能力清单（设置页展示 + 节点注册共用同一份）----
+    TOOL_SPECS: List[Dict[str, Any]] = [
+        {
+            'name': TOOL_LESSON_STATE,
+            'desc': '查询当前实时上课状态',
+            'params': '无参数',
+            'returns': 'status / isInClass / isBreak / currentPeriod / currentSubject / '
+                       'currentStartTime / currentEndTime / remainingTime / nextPeriod / '
+                       'nextSubject / nextStartTime',
+        },
+        {
+            'name': TOOL_TODAY_SCHEDULE,
+            'desc': '获取当天或指定星期的完整课表',
+            'params': "day：星期名称（Monday~Sunday），留空取当天",
+            'returns': 'status / day / lessons[] / dividerIndices / totalPeriods',
+        },
+        {
+            'name': TOOL_SWAP_COURSE,
+            'desc': '临时换课（写入换课记录，当天生效）',
+            'params': 'day_name / lesson_key / old_subject / new_subject / swap_date',
+            'returns': 'status / swap_date',
+        },
+    ]
+
+    SIGNAL_SPECS: List[Dict[str, Any]] = [
+        {
+            'name': SIG_CLASS_START,
+            'desc': '上课事件（非上课 → 上课时发布一次）',
+            'payload': 'event / period / subject / startTime / endTime',
+        },
+        {
+            'name': SIG_CLASS_END,
+            'desc': '下课事件（进入课间时发布一次）',
+            'payload': 'event / nextPeriod / nextSubject / nextStartTime / leftTime',
+        },
+    ]
 
     # ---- 运行状态 ----
     _initialized: bool = False
@@ -187,6 +278,11 @@ class MSPBridge:
             cls._initialized = True
             return
 
+        if not msp_enabled():
+            logger.info("MSP 节点已在设置里关闭，跳过网络层初始化")
+            cls._initialized = True
+            return
+
         try:
             cls._start_node()
         except Exception as e:  # noqa: BLE001
@@ -200,20 +296,24 @@ class MSPBridge:
         """创建节点、注册工具与信号、启动监听。"""
         # LOCAL_TOOL：宣告自己 + 提供工具 + 可广播，不主动发现别人（accept-only）。
         # 对端（如通知程序）用带发现能力的预设连上来即可。
+        nodes_dir: str = _nodes_dir()
         node: Any = MSPNode(cls.NODE_ID, preset=Preset.LOCAL_TOOL,  # type: ignore
-                            nodes_dir=_nodes_dir())
+                            nodes_dir=nodes_dir)
 
-        # ---- 注册 3 个工具 ----
-        node.tool(cls.TOOL_LESSON_STATE, "查询当前实时上课状态")(
-            _tool_get_lesson_state)
-        node.tool(cls.TOOL_TODAY_SCHEDULE, "获取当天或指定星期的完整课表")(
-            _tool_get_today_schedule)
-        node.tool(cls.TOOL_SWAP_COURSE, "临时换课（写入换课记录，当天生效）")(
-            _tool_swap_course)
+        # ---- 注册 3 个工具（清单见 TOOL_SPECS，设置页也用它展示）----
+        handlers: Dict[str, Any] = {
+            cls.TOOL_LESSON_STATE: _tool_get_lesson_state,
+            cls.TOOL_TODAY_SCHEDULE: _tool_get_today_schedule,
+            cls.TOOL_SWAP_COURSE: _tool_swap_course,
+        }
+        for spec in cls.TOOL_SPECS:
+            handler = handlers.get(str(spec['name']))
+            if handler is not None:
+                node.tool(str(spec['name']), str(spec['desc']))(handler)
 
         # ---- 声明 2 个信号路径（进能力清单，对端可据此判断）----
-        node.declare_signal(cls.SIG_CLASS_START, description="上课事件")
-        node.declare_signal(cls.SIG_CLASS_END, description="下课事件")
+        for spec in cls.SIGNAL_SPECS:
+            node.declare_signal(str(spec['name']), description=str(spec['desc']))
 
         # ---- 连接状态回调（仅打日志；回调在握手线程里执行）----
         node.on_connected(
@@ -226,7 +326,7 @@ class MSPBridge:
         cls._node = node
 
         logger.info(f"[MSP] 课表节点已启动：node_id={cls.NODE_ID} "
-                    f"endpoint={node.endpoint}")
+                    f"endpoint={node.endpoint} nodes_dir={nodes_dir}")
 
         # ---- UI 中继（在主线程创建，工作线程 emit 会被排队回主线程）----
         cls._relay = _UiRelay()
@@ -245,6 +345,27 @@ class MSPBridge:
                         f"上下课信号将按此时间表触发）")
         except Exception:  # noqa: BLE001
             pass
+
+    @classmethod
+    def status(cls) -> Dict[str, Any]:
+        """给设置页用的运行状态（开关、节点、地址、注册目录）。"""
+        node = cls._node
+        endpoint = ''
+        if node is not None:
+            try:
+                endpoint = str(node.endpoint)
+            except Exception:  # noqa: BLE001
+                endpoint = ''
+        return {
+            'available': _HAS_MSP,
+            'enabled': msp_enabled(),
+            'running': node is not None,
+            'node_id': cls.NODE_ID,
+            'endpoint': endpoint,
+            'nodes_dir': _nodes_dir(),
+            'tools': [dict(spec) for spec in cls.TOOL_SPECS],
+            'signals': [dict(spec) for spec in cls.SIGNAL_SPECS],
+        }
 
     @classmethod
     def teardown(cls) -> None:

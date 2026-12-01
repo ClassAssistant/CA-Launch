@@ -836,6 +836,16 @@ class ColorWheel(QWidget):
             self._update_from_pos(event.position().toPoint())
 
 
+class _CvEditorWindow(QWidget):
+    """课程表科目编辑子窗口（关闭时通知设置页停止光标闪烁）。"""
+
+    closed = Signal()
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802
+        self.closed.emit()
+        super().closeEvent(event)
+
+
 class SettingsWindow(ThemedWidget):
     """
     # SettingsWindow — 全屏设置窗口
@@ -855,7 +865,7 @@ class SettingsWindow(ThemedWidget):
         ("⚙️", "基础设置", 0),
         ("🎨", "美化",     1),
         ("📝", "课表编辑", 2),
-        ("🔗", "KnotLink", 3),
+        ("🔗", "MSP", 3),
         ("🔄", "软件更新", 4),
         ("ℹ️", "关于",     5),
     ]
@@ -909,6 +919,7 @@ class SettingsWindow(ThemedWidget):
         self._curriculum_table_frame: Optional[QFrame] = None
 
         # 课程表内联编辑器
+        self._cv_editor_window: Optional[QWidget] = None
         self._cv_editor_card: Optional[QFrame] = None
         self._cv_cursor_row: int = -1
         self._cv_cursor_col: int = -1
@@ -1210,7 +1221,7 @@ class SettingsWindow(ThemedWidget):
         # 页面 2：课表编辑（实际编辑器）
         self._stack.addWidget(self._create_timetable_editor_page())
         # 页面 3：KnotLink（openSocket 接口规则 + signal 信号规则）
-        self._stack.addWidget(self._create_knotlink_page())
+        self._stack.addWidget(self._create_msp_page())
         # 页面 4：软件更新（检查 / 下载 / 应用 Gitee 自动更新）
         self._stack.addWidget(self._create_update_page())
         # 页面 5：关于
@@ -1809,6 +1820,223 @@ class SettingsWindow(ThemedWidget):
         QScroller.grabGesture(scroll, QScroller.LeftMouseButtonGesture) # type: ignore
 
         return page
+
+    # ================================================================
+    #  MSP 设置页（取代原来的 KnotLink 页）
+    # ================================================================
+    def _create_msp_page(self) -> QWidget:
+        """MSP 设置页：节点信息 / 对外工具 / 对外信号 / 事件系统。"""
+        from msp_bridge import MSPBridge
+
+        st: Dict = MSPBridge.status()
+        fc: str = self._theme.font_color
+
+        page: QWidget = QWidget()
+        page.setStyleSheet("background: transparent;")
+        layout: QVBoxLayout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+
+        scroll: QScrollArea = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)  # type: ignore
+        scroll.setStyleSheet("background: transparent; border: none;")
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)  # type: ignore
+
+        inner: QWidget = QWidget()
+        inner.setStyleSheet("background: transparent;")
+        inner_layout: QVBoxLayout = QVBoxLayout(inner)
+        inner_layout.setContentsMargins(0, 0, 8, 0)
+        inner_layout.setSpacing(14)
+
+        # ---- 页面标题 ----
+        title_row: QHBoxLayout = QHBoxLayout()
+        title_row.setSpacing(12)
+        page_title: QLabel = QLabel("MSP 设置")
+        page_title.setFont(QFont("Microsoft YaHei", 22, QFont.Bold))  # type: ignore
+        page_title.setStyleSheet(f"color: {fc}; background: transparent;")
+        page_title.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)  # type: ignore
+        title_row.addWidget(page_title)
+        title_row.addStretch()
+        inner_layout.addLayout(title_row)
+
+        inner_layout.addWidget(self._build_msp_node_card(st))
+        inner_layout.addWidget(self._build_msp_spec_card(
+            "对外接口（工具）",
+            "其他 MSP 节点连上本机后可以调用这些工具",
+            st.get('tools') or [], kind='tool'))
+        inner_layout.addWidget(self._build_msp_spec_card(
+            "对外信号",
+            "课表在上下课状态切换时发布，对端用 schedule.** 即可订阅",
+            st.get('signals') or [], kind='signal'))
+
+        # ---- 事件系统（这一页先保持原样）----
+        inner_layout.addWidget(self._build_event_section_card())
+        inner_layout.addStretch()
+
+        scroll.setWidget(inner)
+        layout.addWidget(scroll)
+        QScroller.grabGesture(scroll, QScroller.LeftMouseButtonGesture)  # type: ignore
+        return page
+
+    def _build_msp_node_card(self, st: Dict) -> QFrame:
+        """节点信息卡片：id / 状态 / endpoint / 注册目录 / 启用开关。"""
+        fc: str = self._theme.font_color
+        card: QFrame = QFrame()
+        card.setObjectName('knotlinkCard')
+        card.setStyleSheet(self._get_knotlink_card_style())
+        card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)  # type: ignore
+
+        box: QVBoxLayout = QVBoxLayout(card)
+        box.setContentsMargins(20, 14, 20, 16)
+        box.setSpacing(8)
+
+        title: QLabel = QLabel("本机节点")
+        title.setFont(QFont("Microsoft YaHei", 15, QFont.Bold))  # type: ignore
+        title.setStyleSheet(f"color: {fc}; background: transparent;")
+        box.addWidget(title)
+
+        running: bool = bool(st.get('running'))
+        enabled: bool = bool(st.get('enabled'))
+        available: bool = bool(st.get('available'))
+        if running:
+            state_text, state_color = "运行中", "#2e7d32"
+        elif not enabled:
+            state_text, state_color = "已关闭", "#c62828"
+        elif not available:
+            state_text, state_color = "未安装 msp-py", "#c62828"
+        else:
+            state_text, state_color = "已启用（未运行）", "#ef6c00"
+        state: QLabel = QLabel(f"状态：{state_text}")
+        state.setStyleSheet(f"color: {state_color}; background: transparent;")
+        box.addWidget(state)
+
+        node_id: str = str(st.get('node_id') or '')
+        id_btn: QPushButton = QPushButton(node_id)
+        id_btn.setFont(QFont("Consolas", 12))
+        id_btn.setCursor(Qt.PointingHandCursor)  # type: ignore
+        id_btn.setToolTip("点击复制节点 id 到剪切板")
+        id_btn.setStyleSheet(self._get_appid_button_style())
+        id_btn.clicked.connect(lambda: self._copy_msp_text(node_id))
+        box.addWidget(id_btn)
+
+        endpoint: str = str(st.get('endpoint') or '') or '—'
+        ep: QLabel = QLabel(f"endpoint：{endpoint}")
+        ep.setFont(QFont("Consolas", 10))
+        ep.setStyleSheet(f"color: {fc}; background: transparent; opacity: 0.7;")
+        box.addWidget(ep)
+
+        nodes_dir: str = str(st.get('nodes_dir') or '')
+        dir_label: QLabel = QLabel(f"注册目录：{nodes_dir}")
+        dir_label.setWordWrap(True)
+        dir_label.setFont(QFont("Microsoft YaHei", 10))
+        dir_label.setStyleSheet(f"color: {fc}; background: transparent; opacity: 0.7;")
+        dir_label.setToolTip(nodes_dir)
+        box.addWidget(dir_label)
+
+        switch_row: QHBoxLayout = QHBoxLayout()
+        switch_row.setSpacing(10)
+        switch_label: QLabel = QLabel("启用 MSP 节点")
+        switch_label.setStyleSheet(f"color: {fc}; background: transparent;")
+        switch_row.addWidget(switch_label)
+        toggle: ToggleSwitch = ToggleSwitch()
+        toggle.setChecked(enabled)
+        toggle.toggled.connect(self._on_msp_enabled_toggled)
+        switch_row.addWidget(toggle)
+        switch_row.addStretch()
+        box.addLayout(switch_row)
+
+        hint: QLabel = QLabel("改动需要重启课表后生效；关闭后不再对外提供接口与信号。")
+        hint.setFont(QFont("Microsoft YaHei", 10))
+        hint.setStyleSheet(f"color: {fc}; background: transparent; opacity: 0.55;")
+        box.addWidget(hint)
+        return card
+
+    def _build_msp_spec_card(self, title: str, hint_text: str,
+                             specs: List[Dict], kind: str) -> QFrame:
+        """接口 / 信号列表卡片：每行「名称 + 说明 + 详情」。"""
+        fc: str = self._theme.font_color
+        card: QFrame = QFrame()
+        card.setObjectName('knotlinkCard')
+        card.setStyleSheet(self._get_knotlink_card_style())
+        card.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)  # type: ignore
+
+        box: QVBoxLayout = QVBoxLayout(card)
+        box.setContentsMargins(20, 14, 20, 16)
+        box.setSpacing(8)
+
+        section_title: QLabel = QLabel(title)
+        section_title.setFont(QFont("Microsoft YaHei", 15, QFont.Bold))  # type: ignore
+        section_title.setStyleSheet(f"color: {fc}; background: transparent;")
+        box.addWidget(section_title)
+
+        hint: QLabel = QLabel(hint_text)
+        hint.setFont(QFont("Microsoft YaHei", 10))
+        hint.setStyleSheet(f"color: {fc}; background: transparent; opacity: 0.55;")
+        box.addWidget(hint)
+
+        for spec in specs:
+            row: QFrame = QFrame()
+            row.setStyleSheet("background: transparent; border: none;")
+            line: QHBoxLayout = QHBoxLayout(row)
+            line.setContentsMargins(0, 4, 0, 4)
+            line.setSpacing(10)
+
+            name_label: QLabel = QLabel(str(spec.get('name') or ''))
+            name_label.setFont(QFont("Consolas", 11))
+            name_label.setMinimumWidth(190)
+            name_label.setStyleSheet(f"color: {fc}; background: transparent;")
+            line.addWidget(name_label)
+
+            desc_label: QLabel = QLabel(str(spec.get('desc') or ''))
+            desc_label.setFont(QFont("Microsoft YaHei", 10))
+            desc_label.setStyleSheet(
+                f"color: {fc}; background: transparent; opacity: 0.75;")
+            line.addWidget(desc_label, stretch=1)
+
+            detail_btn: QPushButton = QPushButton("详情")
+            detail_btn.setCursor(Qt.PointingHandCursor)  # type: ignore
+            detail_btn.setFixedSize(64, 28)
+            detail_btn.setStyleSheet(self._get_appid_button_style())
+            detail_btn.clicked.connect(
+                lambda _=False, s=dict(spec), k=kind: self._show_msp_spec(s, k))
+            line.addWidget(detail_btn)
+
+            box.addWidget(row)
+
+        if not specs:
+            empty: QLabel = QLabel("暂无")
+            empty.setStyleSheet(f"color: {fc}; background: transparent; opacity: 0.55;")
+            box.addWidget(empty)
+        return card
+
+    def _show_msp_spec(self, spec: Dict, kind: str) -> None:
+        """弹窗展示某个工具 / 信号的参数说明。"""
+        name: str = str(spec.get('name') or '')
+        lines: List[str] = [f"名称：{name}", f"说明：{spec.get('desc') or '—'}"]
+        if kind == 'tool':
+            lines.append(f"参数：{spec.get('params') or '无'}")
+            lines.append(f"返回：{spec.get('returns') or '—'}")
+        else:
+            lines.append(f"载荷：{spec.get('payload') or '—'}")
+        QMessageBox.information(self, "接口详情" if kind == 'tool' else "信号详情",
+                                "\n\n".join(lines))
+
+    def _on_msp_enabled_toggled(self, checked: bool) -> None:
+        """写入 MSP 开关（重启课表生效）。"""
+        from msp_bridge import set_msp_enabled
+
+        if set_msp_enabled(checked):
+            QMessageBox.information(
+                self, "MSP",
+                f"MSP 节点已{'启用' if checked else '关闭'}。\n重启课表后生效。")
+        else:
+            QMessageBox.warning(self, "MSP", "保存失败，请检查 Config 目录权限。")
+
+    def _copy_msp_text(self, text: str) -> None:
+        """复制文本到剪切板并提示。"""
+        QApplication.clipboard().setText(text or '')
+        QMessageBox.information(self, "已复制", f"已复制到剪切板：\n{text}")
 
     def _build_knotlink_section_card(self, title: str, items: List[Dict],
                                      is_signal: bool) -> QFrame:
@@ -3335,10 +3563,9 @@ class SettingsWindow(ThemedWidget):
         cv_table_frame_layout.addWidget(self._curriculum_table)
         cv_indent_layout.addWidget(self._curriculum_table_frame)
 
-        # ---- 课程表内联编辑器卡片（初始隐藏，点击单元格后显示）----
+        # ---- 课程表编辑器卡片（放在独立子窗口里，点击单元格后弹出）----
         self._cv_editor_card = self._build_curriculum_editor_card()
-        self._cv_editor_card.setVisible(False)
-        cv_indent_layout.addWidget(self._cv_editor_card)
+        self._cv_editor_card.setVisible(True)
 
         # 将"课程表"缩进容器添加到主布局
         layout.addWidget(cv_indent)
@@ -3566,6 +3793,9 @@ class SettingsWindow(ThemedWidget):
             self._editing_curriculum_data = copy.deepcopy(
                 self._schedule_data.curriculum_data
             )
+            # 打开编辑页时先按显示顺序把课时序号理顺（历史 JSON 可能是乱序的），
+            # 只改内存副本；用户点「应用修改」才会落盘。
+            self._normalize_timetable_data()
             self._editing_timetable_path = self._schedule_data.timetable_path
             self._editing_curriculum_path = self._schedule_data.curriculum_path
             self._has_unsaved_changes = False
@@ -3813,8 +4043,30 @@ class SettingsWindow(ThemedWidget):
     # ================================================================
     #  直接保存编辑副本到本地文件（不入缓存）
     # ================================================================
+    def _normalize_timetable_data(self) -> bool:
+        """按当前显示顺序重新编号时间表，并同步重映射课程表的课时键。
+
+        解决两类问题：
+          1. 上下移动后旧键跟着行走，界面出现 3、1、2 这种乱序编号；
+          2. 历史 JSON 本身键序混乱（例如 lesson_15 排在 lesson_1 前面）。
+        返回是否真的改动了数据。
+        """
+        data: Dict = self._editing_timetable_data
+        if not data:
+            return False
+        renumbered, mapping = self._renumber_timetable_keys(dict(data))
+        if not mapping:
+            return False
+        self._editing_timetable_data = renumbered
+        if self._editing_curriculum_data:
+            self._editing_curriculum_data = self._remap_curriculum_keys(
+                self._editing_curriculum_data, mapping)
+        logger.info(f"时间表已重排序号：{mapping}")
+        return True
+
     def _save_editing_timetable_file(self) -> bool:
-        """将时间表编辑副本直接写入其对应文件。"""
+        """将时间表编辑副本直接写入其对应文件（写入前先重排序号）。"""
+        self._normalize_timetable_data()
         if not self._editing_timetable_path:
             return False
         script_dir: str = app_root()
@@ -3831,7 +4083,8 @@ class SettingsWindow(ThemedWidget):
             return False
 
     def _save_editing_curriculum_file(self) -> bool:
-        """将课程表编辑副本直接写入其对应文件。"""
+        """将课程表编辑副本直接写入其对应文件（写入前先对齐时间表序号）。"""
+        self._normalize_timetable_data()
         if not self._editing_curriculum_path:
             return False
         script_dir: str = app_root()
@@ -5824,9 +6077,8 @@ class SettingsWindow(ThemedWidget):
         self._cv_cursor_day = day_name
         self._cv_cursor_lesson = lesson_key
 
-        # 显示编辑器卡片
-        if self._cv_editor_card is not None:
-            self._cv_editor_card.setVisible(True)
+        # 弹出独立编辑窗口
+        self._show_cv_editor_window()
 
         # 启动闪烁光标
         self._start_cv_blink()
@@ -6128,6 +6380,60 @@ class SettingsWindow(ThemedWidget):
         self._populate_cv_subject_buttons()
 
     # ================================================================
+    #  课程表编辑器 —— 独立子窗口
+    # ================================================================
+    def _ensure_cv_editor_window(self) -> QWidget:
+        """把编辑卡片装进独立子窗口（首次调用时创建，之后复用）。"""
+        if self._cv_editor_window is not None:
+            return self._cv_editor_window
+
+        win: _CvEditorWindow = _CvEditorWindow(self)
+        win.setWindowTitle("编辑科目")
+        win.setWindowFlags(
+            Qt.Window                      # type: ignore
+            | Qt.WindowCloseButtonHint     # type: ignore
+            | Qt.WindowTitleHint           # type: ignore
+        )
+        bg: str = '#252526' if self._theme.theme == 'darkcolor' else '#FAFAFA'
+        win.setStyleSheet(f"background: {bg};")
+        lay: QVBoxLayout = QVBoxLayout(win)
+        lay.setContentsMargins(10, 10, 10, 10)
+        lay.setSpacing(0)
+        if self._cv_editor_card is not None:
+            lay.addWidget(self._cv_editor_card)
+        win.closed.connect(self._stop_cv_blink)
+        self._cv_editor_window = win
+        return win
+
+    def _show_cv_editor_window(self) -> None:
+        """在光标单元格附近弹出编辑子窗口。"""
+        if self._cv_editor_card is None:
+            return
+        win: QWidget = self._ensure_cv_editor_window()
+        win.adjustSize()
+        if self._curriculum_table is not None and self._cv_cursor_row >= 0:
+            try:
+                index = self._curriculum_table.model().index(
+                    self._cv_cursor_row, self._cv_cursor_col)
+                rect = self._curriculum_table.visualRect(index)
+                pos = self._curriculum_table.viewport().mapToGlobal(
+                    rect.bottomRight())
+                screen = QApplication.primaryScreen().availableGeometry()
+                x: int = min(pos.x() + 8, screen.right() - win.width() - 8)
+                y: int = min(pos.y() + 8, screen.bottom() - win.height() - 8)
+                win.move(max(screen.left() + 8, x), max(screen.top() + 8, y))
+            except Exception:  # noqa: BLE001
+                pass
+        win.show()
+        win.raise_()
+        win.activateWindow()
+
+    def _hide_cv_editor_window(self) -> None:
+        """隐藏编辑子窗口（窗口保留，下次复用）。"""
+        if self._cv_editor_window is not None:
+            self._cv_editor_window.hide()
+
+    # ================================================================
     #  课程表内联编辑器 — 闪烁光标
     # ================================================================
     def _start_cv_blink(self) -> None:
@@ -6159,9 +6465,8 @@ class SettingsWindow(ThemedWidget):
             self._curriculum_table.setSelectionMode(
                 QAbstractItemView.SingleSelection  # type: ignore
             )
-        # 隐藏编辑器卡片
-        if self._cv_editor_card is not None:
-            self._cv_editor_card.setVisible(False)
+        # 关闭编辑窗口
+        self._hide_cv_editor_window()
         # 取消所有科目按钮高亮
         for btn in self._cv_subject_buttons:
             btn.setProperty('selected', 'false')  # type: ignore
