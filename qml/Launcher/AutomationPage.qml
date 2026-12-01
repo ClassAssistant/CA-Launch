@@ -1,4 +1,5 @@
 import QtQuick
+import QtWebEngine
 import Launcher 1.0
 
 /*!
@@ -11,10 +12,35 @@ Item {
     property bool active: false
     property int subIndex: 0
 
+    // MSP 可视化的状态。
+    // 注意：模块里的组件在**绑定**中读上下文属性会拿到 null（解析被提前缓存了），
+    // 所以统一在函数里读，写进这几个本地属性，界面再绑本地属性。
+    property bool mspReady: false
+    property string mspUrl: ""
+    property string mspStatus: "未启动"
+
+    function syncMsp() {
+        if (typeof MspGraph === "undefined" || MspGraph === null)
+            return
+        if (mspReady !== MspGraph.ready)
+            mspReady = MspGraph.ready
+        if (mspUrl !== MspGraph.url)
+            mspUrl = MspGraph.url
+        if (mspStatus !== MspGraph.status)
+            mspStatus = MspGraph.status
+    }
+
+    Timer {
+        interval: 500
+        repeat: true
+        running: page.active
+        onTriggered: page.syncMsp()
+    }
+
     // 切页签时左栏和内容一起入场；只是切左侧标签时，左栏不动，只有右侧弹入
-    onActiveChanged: if (active) { replaySidebar(); replayContent() }
+    onActiveChanged: if (active) { replaySidebar(); replayContent(); syncMsp() }
     onSubIndexChanged: replayContent()
-    Component.onCompleted: { replaySidebar(); replayContent() }
+    Component.onCompleted: { replaySidebar(); replayContent(); syncMsp() }
 
     function replaySidebar() {
         sidebar.replay()
@@ -23,12 +49,7 @@ Item {
     function replayContent() {
         if (subIndex === 0) {
             mspPop.restart()
-            mspHeader.play()
-            for (var i = 0; i < nodeRep.count; ++i) {
-                var a = nodeRep.itemAt(i)
-                if (a && a.playReveal)
-                    a.playReveal()
-            }
+            graphReveal.play()
         } else {
             editorPop.restart()
             editorHeader.play()
@@ -73,7 +94,7 @@ Item {
         onSelected: function (i) { page.subIndex = i }
     }
 
-    // ══════════ MSP 管理 ══════════
+    // ══════════ MSP 管理（嵌入 msp-graph 节点图）══════════
     Item {
         id: msp
         anchors.left: sidebar.right
@@ -86,162 +107,134 @@ Item {
         z: page.subIndex === 0 ? 2 : 1
         Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
-        Column {
-            anchors.fill: parent
-            spacing: 12
+        Item {
+            id: mspHeader
+            anchors.top: parent.top
+            anchors.left: parent.left
+            anchors.right: parent.right
+            height: 40
 
-            Reveal {
-                id: mspHeader
-                index: 0
-                width: parent.width
-                height: 40
-                enterX: 0
-                enterY: Theme.revealOffsetY
+            Column {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
 
-                Item {
+                Text {
+                    text: "MSP 管理"
+                    color: "#FFFFFF"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 17
+                    font.weight: Font.DemiBold
+                }
+                Text {
+                    text: page.mspReady ? "节点网络 · 本机发现（只读）" : page.mspStatus
+                    color: Theme.textOnDarkDim
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 11
+                }
+            }
+
+            Row {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 8
+
+                PButton {
+                    text: "重新扫描"
+                    icon: "network"
+                    onClicked: MspGraph.restart()
+                }
+            }
+        }
+
+        Reveal {
+            id: graphReveal
+            index: 0
+            anchors.top: mspHeader.bottom
+            anchors.topMargin: 12
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            enterX: 0
+            enterY: Theme.revealOffsetY
+
+            Rectangle {
+                id: graphFrame
+                anchors.fill: parent
+                radius: 12
+                color: "#FFFFFF"
+                clip: true
+
+                WebEngineView {
+                    id: graphView
                     anchors.fill: parent
+                    anchors.margins: 1
+                    visible: page.mspReady
+                    url: page.mspReady ? page.mspUrl : "about:blank"
+                    backgroundColor: "#FFFFFF"
 
-                    Column {
-                        anchors.left: parent.left
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 2
-                        Text {
-                            text: "MSP 管理"
-                            color: "#FFFFFF"
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 17
-                            font.weight: Font.DemiBold
-                        }
-                        Text {
-                            text: "3 个节点在线 · 本机发现"
-                            color: Theme.textOnDarkDim
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
+                    // 嵌入时把网页自己的品牌栏藏掉，避免和启动器的标题重复
+                    onLoadingChanged: function (request) {
+                        if (request.status === WebEngineView.LoadSucceededStatus) {
+                            graphView.runJavaScript(
+                                "var b=document.querySelector('.brand');" +
+                                "if(b){b.style.display='none';}" +
+                                "var t=document.querySelector('.topbar');" +
+                                "if(t){t.style.paddingTop='8px';t.style.paddingBottom='8px';}")
                         }
                     }
+                }
 
-                    Row {
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 8
-                        PButton { text: "重新扫描"; icon: "network" }
-                        PButton { text: "添加节点"; icon: "plugin"; highlight: true }
+                // 服务还没起来时的占位
+                Column {
+                    anchors.centerIn: parent
+                    width: Math.min(420, graphFrame.width - 80)
+                    spacing: 10
+                    visible: !page.mspReady
+
+                    Icon {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 26
+                        height: 26
+                        name: "network"
+                        strokeColor: Theme.accent
+                        strokeWidth: 1.6
+                    }
+
+                    Text {
+                        width: parent.width
+                        text: "正在启动节点图…"
+                        color: Theme.text
+                        horizontalAlignment: Text.AlignHCenter
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                    }
+
+                    Text {
+                        width: parent.width
+                        text: page.mspStatus
+                        color: Theme.textFaint
+                        horizontalAlignment: Text.AlignHCenter
+                        font.family: Theme.fontFamily
+                        font.pixelSize: 11
+                        wrapMode: Text.Wrap
+                    }
+
+                    Item { width: 1; height: 4 }
+
+                    PButton {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "重试"
+                        ghost: true
+                        height: 30
+                        onClicked: MspGraph.restart()
                     }
                 }
             }
-
-            Repeater {
-                id: nodeRep
-                model: [
-                    { id: "launcher",    role: "启动器",   tools: "12", state: "在线", tone: "ok"   },
-                    { id: "course_sync", role: "课表插件", tools: "5",  state: "在线", tone: "ok"   },
-                    { id: "class_timer", role: "计时插件", tools: "4",  state: "离线", tone: "idle" }
-                ]
-
-                delegate: PCard {
-                    id: nodeCard
-                    required property var modelData
-                    required property int index
-
-                    width: parent.width
-                    height: 70
-                    padding: 16
-
-                    property real offsetY: Theme.revealOffsetY
-                    opacity: 0
-                    transform: Translate { y: nodeCard.offsetY }
-
-                    function playReveal() {
-                        enterAnim.stop()
-                        opacity = 0
-                        offsetY = Theme.revealOffsetY
-                        enterAnim.start()
-                    }
-
-                    Component.onCompleted: playReveal()
-
-                    SequentialAnimation {
-                        id: enterAnim
-                        PauseAnimation { duration: (1 + nodeCard.index) * Theme.revealStepY }
-                        ParallelAnimation {
-                            NumberAnimation {
-                                target: nodeCard; property: "opacity"; to: 1.0
-                                duration: Theme.revealDuration; easing.type: Easing.OutCubic
-                            }
-                            NumberAnimation {
-                                target: nodeCard; property: "offsetY"; to: 0.0
-                                duration: Theme.revealDuration; easing.type: Easing.OutCubic
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        id: dotBox
-                        width: 34
-                        height: 34
-                        radius: 9
-                        anchors.verticalCenter: parent.verticalCenter
-                        color: Theme.accentPale
-
-                        Icon {
-                            anchors.centerIn: parent
-                            width: 17
-                            height: 17
-                            name: "network"
-                            strokeColor: Theme.accent
-                            strokeWidth: 1.8
-                        }
-                    }
-
-                    Column {
-                        anchors.left: dotBox.right
-                        anchors.leftMargin: 13
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 4
-
-                        Text {
-                            text: nodeCard.modelData.id
-                            color: Theme.text
-                            font.family: "Consolas"
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                        }
-                        Text {
-                            text: nodeCard.modelData.role + " · " + nodeCard.modelData.tools + " 个工具"
-                            color: Theme.textFaint
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                        }
-                    }
-
-                    Row {
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        spacing: 6
-
-                        Rectangle {
-                            width: 6
-                            height: 6
-                            radius: 3
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: nodeCard.modelData.tone === "ok" ? Theme.ok : Theme.textFaint
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: nodeCard.modelData.state
-                            color: nodeCard.modelData.tone === "ok" ? Theme.ok : Theme.textFaint
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                        }
-                        Item { width: 6; height: 1 }
-                        PButton { text: "详情"; ghost: true; height: 28; paddingH: 10 }
-                    }
-                }
-            }
-
-            Item { width: 1; height: 1 }
         }
     }
+
 
     // ══════════ 自动化编辑 ══════════
     Item {

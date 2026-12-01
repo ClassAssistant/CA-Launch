@@ -24,6 +24,7 @@ from PySide6.QtWebEngineQuick import QtWebEngineQuick
 
 from autostart_store import AutostartStore
 from launcher_settings import LauncherSettings
+from msp_graph_host import MspGraphHost
 from plugin_store import PluginStore, start_plugin_server
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -179,6 +180,12 @@ def main(argv: list[str] | None = None) -> int:
 
     controller = WindowController()
     autostart = AutostartStore(os.path.join(BASE_DIR, "config", "autostart.json"))
+    # MSP 管理页的可视化：托管一份 msp-graph 的 agent 服务
+    msp_graph = MspGraphHost(
+        tool_dir=os.path.join(BASE_DIR, "tools", "mspgraph"),
+        config_dir=os.path.join(BASE_DIR, "config"),
+        nodes_dir=os.path.join(os.path.expanduser("~"), ".msp", "nodes"),
+    )
     settings = LauncherSettings(os.path.join(BASE_DIR, "config", "launcher.json"))
 
     # 启动时是否直接进托盘：
@@ -208,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
     engine.rootContext().setContextProperty("Plugins", plugins)
     engine.rootContext().setContextProperty("Autostart", autostart)
     engine.rootContext().setContextProperty("AppSettings", settings)
+    engine.rootContext().setContextProperty("MspGraph", msp_graph)
 
     engine.load(QUrl.fromLocalFile(os.path.join(QML_DIR, "Launcher", "Main.qml")))
     if not engine.rootObjects():
@@ -216,6 +224,11 @@ def main(argv: list[str] | None = None) -> int:
 
     window = engine.rootObjects()[0]
     controller.attach(window)
+
+    # 可视化服务：晚一点起，别跟窗口首帧抢 IO；进程随启动器一起退出
+    app.aboutToQuit.connect(msp_graph.stop)
+    if not (args.screenshot or args.offscreen):
+        QTimer.singleShot(400, msp_graph.start)
 
     if args.screenshot:
         def shoot() -> None:

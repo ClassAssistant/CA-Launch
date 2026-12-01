@@ -150,6 +150,21 @@ plugins/countdown/
 | ![倒计时窗口](docs/screenshots/plugin-countdown.png) | ![节日倒计时](docs/screenshots/plugin-countdown-festival.png) |
 | ![关机提醒](docs/screenshots/plugin-autoshutdown.png) | ![自动关机设置](docs/screenshots/plugin-autoshutdown-settings.png) |
 
+## MSP 管理（嵌入节点图）
+
+自动化 → MSP 管理 里嵌的是 [msp-graph](../../msp-graph) 的 HTML 实现：启动器会在后台起一个
+**agent 角色**的 msp-graph 服务，然后把它当成网页显示在启动器里。
+
+- 数据源：`~/.msp/nodes`（MSP 节点自己写的声明文件）→ 我们自己的插件节点（如 `autoshutdown`）会出现在图里；
+- 端口：`127.0.0.1` 上随机挑空闲端口，不占用固定端口；
+- 只读：不写节点配置、不执行写操作，状态只代表 TCP 可达；
+- 「重新扫描」= 重启这个本地服务；
+- 起不来时页面显示状态和「重试」，日志在 `config/mspgraph-agent.log`；
+- 源码是从 `../msp-graph/HTML` 复制过来的（`tools/mspgraph/`，去掉 docs/tests/deploy 和 `__pycache__`），
+  上游更新时需要重新复制一次。
+
+进程清理走了两层：正常退出靠 `aboutToQuit`；启动器被强杀时靠 Windows **Job 对象**
+（`KILL_ON_JOB_CLOSE`），句柄一关系统自动收掉子进程树。
 ## 启动器的设置（更多 → 启动器的设置）
 
 顶部最后一个标签是「更多」，左侧导航在原有的 关于 / 开源许可 下面多了一项 **启动器的设置**：
