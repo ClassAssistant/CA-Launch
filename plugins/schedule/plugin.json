@@ -1,0 +1,19 @@
+{
+  "id": "schedule",
+  "name": "电子课表",
+  "version": "4.0.0",
+  "author": "WenJin6470",
+  "description": "完整的电子课表程序：上课提醒、全屏倒计时、课表与主题设置。设置就是它自己的窗口（独立进程），不是网页。",
+  "icon": "images/Icons/DAILY_SCHEDULE.png",
+  "entry": "main.py",
+  "parentPid": false,
+  "settings": {
+    "type": "native",
+    "title": "电子课表"
+  },
+  "tags": [
+    "课表",
+    "课堂",
+    "倒计时"
+  ]
+}

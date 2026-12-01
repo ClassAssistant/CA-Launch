@@ -22,6 +22,7 @@ documents/
 
 # 插件运行时配置
 plugins/*/config.json
+plugins/*/log/
 plugins/*/*.json.tmp
 # 大体积录屏：只作本地参考，不入库（需要时再单独加）
 documents/*.mp4

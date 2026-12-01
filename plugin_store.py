@@ -248,6 +248,8 @@ class PluginStore(QObject):
                 stype = str(settings.get("type") or "")
                 sentry = str(settings.get("entry") or "")
                 has_settings = stype == "html" and bool(sentry) and (child / sentry).is_file()
+                # 原生设置页：插件自己开窗口，启动器只管把它拉起来
+                native_settings = stype == "native"
 
                 icon_rel = str(manifest.get("icon") or "")
                 icon_url = ""
@@ -267,6 +269,7 @@ class PluginStore(QObject):
                     "settingsType": stype,
                     "settingsTitle": str(settings.get("title") or name),
                     "hasSettings": has_settings,
+                    "nativeSettings": native_settings,
                     "tags": manifest.get("tags") or [],
                     "running": self._is_running(pid),
                     "error": error,
@@ -352,8 +355,12 @@ class PluginStore(QObject):
             return False
 
         try:
+            cmd = [sys.executable, str(target)]
+            # 自带主循环的第三方程序不一定认识 --parent-pid，清单里可以关掉
+            if manifest.get("parentPid", True):
+                cmd += ["--parent-pid", str(os.getpid())]
             proc = subprocess.Popen(
-                [sys.executable, str(target), "--parent-pid", str(os.getpid())],
+                cmd,
                 cwd=str(plugin_dir),
                 creationflags=CREATE_NO_WINDOW,
                 stdout=subprocess.DEVNULL,

@@ -319,7 +319,8 @@ launcher/
 ├─ .msp/nodes/               MSP 节点的注册文件（运行时生成，不入库）
 ├─ plugins/                 已安装的插件（一个插件一个目录）
 │  ├─ countdown/            示例插件：通用倒计时（考试 / 节日）
-│  └─ autoshutdown/         示例插件：自动关机（定时 + 20 秒可取消提醒）
+│  ├─ autoshutdown/         示例插件：自动关机（定时 + 20 秒可取消提醒）
+│  └─ schedule/             电子课表 Schedule4.0 的副本（设置用自己的窗口）
 ├─ tools/mspgraph/           上游 msp-graph 的 HTML 实现（同步自 GitHub）
 ├─ tools/sync_mspgraph.py    同步上游 msp-graph 的脚本
 ├─ tools/build_shaders.ps1   把 roundmask.frag 编译成 .qsb

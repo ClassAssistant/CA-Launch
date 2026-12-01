@@ -479,7 +479,16 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             text: "设置"
                             enabled: pluginCard.modelData.hasSettings
-                            onClicked: page.openSettings(pluginCard.modelData)
+                                     || pluginCard.modelData.nativeSettings
+                            onClicked: {
+                                if (pluginCard.modelData.nativeSettings) {
+                                    // 原生设置：插件自己开窗口，启动器只负责拉起进程
+                                    Plugins.runPlugin(pluginCard.modelData.id)
+                                    page.refresh()
+                                } else {
+                                    page.openSettings(pluginCard.modelData)
+                                }
+                            }
                         }
                     }
                 }
