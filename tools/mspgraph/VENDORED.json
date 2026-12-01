@@ -1,8 +1,8 @@
 {
   "upstream": "https://github.com/WenJin6470/MSP-NodeNetworkVisualization.git",
   "subdir": "HTML",
-  "commit": "65c514514c29dee8930124f18de43e8130dc9fadfaf4bd55a7bf5fd11fc90c20",
-  "source": "local",
-  "synced_at": "2026-12-01 13:14:41",
+  "commit": "0ba0fe0a16f685b7c00fe600c2e9c5d265c1be5fd3079bb367fcff39832a48b5",
+  "source": "upstream",
+  "synced_at": "2026-12-01 13:45:13",
   "note": "由 tools/sync_mspgraph.py 生成；改上游代码请先同步，别直接改这里的文件。"
 }
