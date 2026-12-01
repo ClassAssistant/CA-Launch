@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """课堂助手启动器 —— 界面骨架（PySide6 + QML）。
 
 这一版只做窗口与页面：顶部标签、左侧二级导航、首页启动面板。
@@ -21,6 +21,7 @@ from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow  # noqa: F401  确保 QML Window 按 QQuickWindow 包装
 from PySide6.QtWebEngineQuick import QtWebEngineQuick
 
+from autostart_store import AutostartStore
 from plugin_store import PluginStore, start_plugin_server
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -147,9 +148,12 @@ def main(argv: list[str] | None = None) -> int:
     plugins.set_base_url(base_url)
 
     wire_plugin_cleanup(app, plugins, plugin_httpd)
+
+    autostart = AutostartStore(os.path.join(BASE_DIR, "config", "autostart.json"))
     engine.rootContext().setContextProperty("Win", controller)
     engine.rootContext().setContextProperty("Runtime", runtime)
     engine.rootContext().setContextProperty("Plugins", plugins)
+    engine.rootContext().setContextProperty("Autostart", autostart)
 
     engine.load(QUrl.fromLocalFile(os.path.join(QML_DIR, "Launcher", "Main.qml")))
     if not engine.rootObjects():

@@ -1,0 +1,20 @@
+﻿name = "ca-market-admin"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+# R2 桶（插件包）
+[[r2_buckets]]
+binding = "PACKAGES"
+bucket_name = "ca-market"
+
+[vars]
+PUBLIC_BASE  = "https://dl.raspiserve.top"
+GITEE_OWNER  = "class-assistant-update"
+GITEE_REPO   = "ca-plugin-market"
+GITEE_BRANCH = "master"
+MAX_BYTES    = "20971520"
+
+# 自定义域名稍后在控制台绑定（避免部署时要求 Zone 权限）
+# [[routes]]
+# pattern = "admin.raspiserve.top"
+# custom_domain = true

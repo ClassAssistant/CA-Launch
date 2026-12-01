@@ -1,4 +1,4 @@
-﻿import QtQuick
+import QtQuick
 import Launcher 1.0
 
 /*!

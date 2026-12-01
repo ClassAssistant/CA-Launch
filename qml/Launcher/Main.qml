@@ -21,6 +21,13 @@ Window {
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
 
+    // 首页「自启动设置」→ 插件页的自启动子页
+    function openAutostartSettings() {
+        win.goTo(1)
+        pluginPage.subIndex = 2
+        pluginPage.replaySidebar()
+    }
+
     function goTo(i) {
         if (i === currentIndex)
             return
@@ -88,6 +95,8 @@ Window {
             anchors.bottom: parent.bottom
 
 HomePage {
+                id: homePage
+                app: win
                 anchors.fill: parent
                 active: win.currentIndex === 0
                 opacity: win.currentIndex === 0 ? 1 : 0
@@ -100,6 +109,8 @@ HomePage {
             }
 
 PluginPage {
+                id: pluginPage
+                app: win
                 anchors.fill: parent
                 active: win.currentIndex === 1
                 opacity: win.currentIndex === 1 ? 1 : 0

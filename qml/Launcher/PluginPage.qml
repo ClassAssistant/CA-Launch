@@ -1,4 +1,4 @@
-﻿import QtQuick
+import QtQuick
 import QtWebEngine
 import Launcher 1.0
 
@@ -25,7 +25,7 @@ Item {
     // 当前设置页的 URL（只有 subIndex >= 2 时有意义）
     property string webUrl: ""
 
-    onActiveChanged: if (active) { replaySidebar(); replayContent() }
+    onActiveChanged: if (active) { refresh(); replaySidebar(); replayContent() }
     onSubIndexChanged: replayContent()
     Component.onCompleted: { refresh(); replaySidebar(); replayContent() }
 
@@ -40,10 +40,42 @@ Item {
         }
     }
 
+    // 只更新「运行中」状态，不重建整个 model（避免列表重放动画）
+    function refreshRunning() {
+        var latest
+        try {
+            latest = JSON.parse(Plugins.listJson())
+        } catch (e) {
+            return
+        }
+        var changed = false
+        var copy = plugins.slice()
+        for (var i = 0; i < copy.length; ++i) {
+            for (var j = 0; j < latest.length; ++j) {
+                if (latest[j].id === copy[i].id && latest[j].running !== copy[i].running) {
+                    copy[i] = latest[j]
+                    changed = true
+                    break
+                }
+            }
+        }
+        if (changed)
+            plugins = copy
+    }
+
+    // 插件可能在首页被「一键启动」拉起，也可能自己退出——轮询保持状态同步
+    Timer {
+        running: page.active
+        interval: 1200
+        repeat: true
+        onTriggered: page.refreshRunning()
+    }
+
     property var sideItems: {
         var out = [
             { label: "插件管理", icon: "plugin" },
-            { label: "插件市场", icon: "market" }
+            { label: "插件市场", icon: "market" },
+            { label: "自启动插件列表", icon: "play" }
         ]
         for (var i = 0; i < tabs.length; ++i)
             out.push({ label: tabs[i].label, icon: "settings", closable: true })
@@ -58,7 +90,7 @@ Item {
         // 已开过同一个插件的设置页，直接切过去
         for (var i = 0; i < tabs.length; ++i) {
             if (tabs[i].pluginId === plugin.id) {
-                subIndex = 2 + i
+                subIndex = 3 + i
                 webUrl = tabs[i].url
                 return
             }
@@ -72,36 +104,36 @@ Item {
             "url": Plugins.settingsUrl(plugin.id)
         })
         tabs = arr
-        subIndex = 2 + arr.length - 1
+        subIndex = 3 + arr.length - 1
         webUrl = arr[arr.length - 1].url
     }
 
     function closeTab(tabIndex) {
         if (tabIndex < 0 || tabIndex >= tabs.length)
             return
-        var wasCurrent = (subIndex === 2 + tabIndex)
+        var wasCurrent = (subIndex === 3 + tabIndex)
         var arr = tabs.slice()
         arr.splice(tabIndex, 1)
         tabs = arr
 
         if (wasCurrent)
-            subIndex = 1
-        else if (subIndex > 2 + tabIndex)
+            subIndex = 0
+        else if (subIndex > 3 + tabIndex)
             subIndex -= 1
 
-        if (tabs.length > 0 && subIndex >= 2)
-            webUrl = tabs[subIndex - 2].url
+        if (tabs.length > 0 && subIndex >= 3)
+            webUrl = tabs[subIndex - 3].url
     }
 
     function onSideSelected(index) {
         subIndex = index
-        if (index >= 2 && tabs.length > index - 2)
-            webUrl = tabs[index - 2].url
+        if (index >= 3 && tabs.length > index - 3)
+            webUrl = tabs[index - 3].url
     }
 
     function onSideClosed(index) {
-        if (index >= 2)
-            closeTab(index - 2)
+        if (index >= 3)
+            closeTab(index - 3)
     }
 
     // ── 入场动画 ──────────────────────────────────────────
@@ -126,6 +158,10 @@ Item {
                 if (b && b.playReveal)
                     b.playReveal()
             }
+        } else if (subIndex === 2) {
+            autostartPop.restart()
+            autostartPage.refresh()
+            autostartPage.replay()
         }
     }
 
@@ -133,6 +169,14 @@ Item {
         id: managePop
         NumberAnimation {
             target: manage; property: "scale"; from: 0.988; to: 1.0
+            duration: 200; easing.type: Easing.OutCubic
+        }
+    }
+
+    SequentialAnimation {
+        id: autostartPop
+        NumberAnimation {
+            target: autostartPage; property: "scale"; from: 0.988; to: 1.0
             duration: 200; easing.type: Easing.OutCubic
         }
     }
@@ -637,6 +681,22 @@ Item {
         }
     }
 
+    // ══════════ 自启动插件列表 ══════════
+    AutostartPage {
+        id: autostartPage
+        anchors.left: sidebar.right
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.margins: 18
+        plugins: page.plugins
+        active: page.subIndex === 2
+        opacity: page.subIndex === 2 ? 1 : 0
+        visible: opacity > 0
+        z: page.subIndex === 2 ? 2 : 1
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+    }
+
     // ══════════ 插件设置页（HTML，临时标签）══════════
     Loader {
         id: webLoader
@@ -644,9 +704,9 @@ Item {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        active: page.subIndex >= 2
+        active: page.subIndex >= 3
         visible: active
-        z: page.subIndex >= 2 ? 2 : 1
+        z: page.subIndex >= 3 ? 2 : 1
 
         sourceComponent: Component {
             WebEngineView {

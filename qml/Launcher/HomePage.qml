@@ -12,6 +12,55 @@ Item {
     property var app: null
     property bool active: false
 
+    // ── 首页左侧的「自启动」面板 ────────────────────────────
+    property bool autoMode: false
+    property var autoCfg: ({ "enabled": true, "list": ({ "id": "", "name": "", "plugins": [] }) })
+    property var autoStatus: ({})
+    property var pluginInfo: []
+
+    function pluginById(id) {
+        for (var i = 0; i < pluginInfo.length; ++i)
+            if (pluginInfo[i].id === id)
+                return pluginInfo[i]
+        return ({ "id": id, "name": id, "iconUrl": "", "version": "" })
+    }
+
+    function refreshAuto() {
+        try {
+            pluginInfo = JSON.parse(Plugins.listJson())
+        } catch (e) {
+            pluginInfo = []
+        }
+        try {
+            autoCfg = JSON.parse(Autostart.activeJson())
+        } catch (e2) {
+            autoCfg = ({ "enabled": true, "list": ({ "id": "", "name": "", "plugins": [] }) })
+        }
+        var ids = (autoCfg.list && autoCfg.list.plugins) ? autoCfg.list.plugins : []
+        var m = ({})
+        for (var i = 0; i < ids.length; ++i)
+            m[ids[i]] = Plugins.isRunning(ids[i])
+        autoStatus = m
+    }
+
+    function enterAutoMode() {
+        refreshAuto()
+        autoMode = true
+        autoReveal.play()
+    }
+
+    function leaveAutoMode() {
+        autoMode = false
+        replay()
+    }
+
+    Timer {
+        running: page.autoMode
+        interval: 1000
+        repeat: true
+        onTriggered: page.refreshAuto()
+    }
+
     onActiveChanged: if (active) replay()
     Component.onCompleted: replay()
 
@@ -86,6 +135,7 @@ Item {
         // 中部：班级图片 + 班级名称（照 PCL 首页的头像 + 账号下拉）
         Reveal {
             id: classReveal
+            visible: !page.autoMode
             index: 0
             width: 236
             height: 166
@@ -321,6 +371,7 @@ Item {
         // 底部：一键启动（固定）
         Reveal {
             id: launchReveal
+            visible: !page.autoMode
             index: 6
             anchors.left: parent.left
             anchors.right: parent.right
@@ -349,7 +400,7 @@ Item {
                 Text {
                     width: parent.width
                     horizontalAlignment: Text.AlignHCenter
-                    text: "启动器已就绪 · 10 个插件"
+                    text: "自启动列表 · " + page.activeIds().length + " 个插件"
                     color: Theme.textFaint
                     font.family: Theme.fontFamily
                     font.pixelSize: 11
@@ -372,6 +423,186 @@ Item {
                         height: 35
                         text: "自启动插件列表"
                         fontSize: 12
+                        onClicked: page.enterAutoMode()
+                    }
+                }
+            }
+        }
+
+        // ══════════ 自启动面板（替换左侧内容）══════════
+        Reveal {
+            id: autoReveal
+            index: 0
+            anchors.fill: parent
+            anchors.margins: 20
+            enterX: -Theme.revealOffsetX
+            enterY: 0
+            visible: page.autoMode
+
+            Column {
+                anchors.fill: parent
+                spacing: 10
+
+                // 顶部：返回 + 当前执行的列表
+                Row {
+                    width: parent.width
+                    spacing: 8
+
+                    Item {
+                        width: 24
+                        height: 24
+                        anchors.verticalCenter: parent.verticalCenter
+
+                        Icon {
+                            anchors.centerIn: parent
+                            width: 15
+                            height: 15
+                            name: "chevronRight"
+                            rotation: 180
+                            strokeColor: Theme.textDim
+                            strokeWidth: 2
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: page.leaveAutoMode()
+                        }
+                    }
+
+                    Column {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 2
+
+                        Text {
+                            text: "自启动 · " + ((page.autoCfg.list && page.autoCfg.list.name) || "未选择")
+                            color: Theme.text
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 14
+                            font.weight: Font.DemiBold
+                        }
+                        Text {
+                            text: page.autoCfg.enabled ? "已开启" : "已关闭"
+                            color: page.autoCfg.enabled ? Theme.textFaint : "#E08A3C"
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                        }
+                    }
+                }
+
+                // 中间：列表里的插件 + 启动情况
+                ListView {
+                    id: autoList
+                    width: parent.width
+                    height: parent.height - 160
+                    clip: true
+                    spacing: 6
+                    boundsBehavior: Flickable.StopAtBounds
+                    model: (page.autoCfg.list && page.autoCfg.list.plugins) ? page.autoCfg.list.plugins : []
+
+                    delegate: Rectangle {
+                        required property var modelData
+                        required property int index
+
+                        width: autoList.width
+                        height: 46
+                        radius: 7
+                        color: Theme.surface
+                        border.width: 1
+                        border.color: Theme.border
+
+                        property var info: page.pluginById(modelData)
+                        property bool running: page.autoStatus[modelData] === true
+
+                        Row {
+                            anchors.left: parent.left
+                            anchors.leftMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 9
+
+                            Rectangle {
+                                width: 28
+                                height: 28
+                                radius: 7
+                                color: Theme.accentPale
+                                anchors.verticalCenter: parent.verticalCenter
+
+                                Image {
+                                    anchors.fill: parent
+                                    anchors.margins: 4
+                                    source: parent.parent.parent.info.iconUrl
+                                    visible: parent.parent.parent.info.iconUrl !== ""
+                                    fillMode: Image.PreserveAspectFit
+                                    smooth: true
+                                }
+
+                                Text {
+                                    anchors.centerIn: parent
+                                    visible: parent.parent.parent.info.iconUrl === ""
+                                    text: String(parent.parent.parent.info.name).substring(0, 1)
+                                    color: Theme.accent
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 12
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: parent.parent.info.name
+                                color: Theme.text
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 12
+                            }
+                        }
+
+                        Row {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 10
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 5
+
+                            Rectangle {
+                                width: 6
+                                height: 6
+                                radius: 3
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: parent.parent.running ? Theme.ok : Theme.textFaint
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: parent.parent.running ? "已启动" : "未启动"
+                                color: parent.parent.running ? Theme.ok : Theme.textFaint
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 10
+                            }
+                        }
+                    }
+                }
+
+                // 空列表提示
+                Text {
+                    width: parent.width
+                    visible: !page.autoCfg.list || !page.autoCfg.list.plugins || page.autoCfg.list.plugins.length === 0
+                    text: "这张列表还是空的，去设置里添加插件"
+                    color: Theme.textFaint
+                    horizontalAlignment: Text.AlignHCenter
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 12
+                    wrapMode: Text.Wrap
+                }
+
+                // 底部：自启动设置
+                PButton {
+                    width: parent.width
+                    height: 38
+                    highlight: true
+                    text: "自启动设置"
+                    icon: "settings"
+                    fontSize: 13
+                    onClicked: {
+                        if (page.app && page.app.openAutostartSettings)
+                            page.app.openAutostartSettings()
                     }
                 }
             }
@@ -380,7 +611,6 @@ Item {
 
     // ══════════ 右下角：插件加载状态 ══════════
     // 每行一句话、最多四行；全部完成后只留一句「插件全部启动完成」。
-    property var loadQueue: ["课表同步", "课堂计时", "作业收集", "消息推送", "白板协作"]
     property var loadLines: []
     property int loadIndex: 0
     property bool loading: false
@@ -395,45 +625,68 @@ Item {
         loadLines = arr
     }
 
+    function activeIds() {
+        return (autoCfg.list && autoCfg.list.plugins) ? autoCfg.list.plugins : []
+    }
+
     function startLoading() {
+        refreshAuto()
         loadLines = []
         allDone = false
         loadIndex = 0
         retried = false
         failedName = ""
+        failedReason = ""
+
+        // 空列表直接给出结果
+        if (activeIds().length === 0) {
+            loading = false
+            allDone = true
+            return
+        }
+
         loading = true
         loadTick.restart()
     }
 
     function stepLoading() {
-        if (loadIndex >= loadQueue.length) {
+        var ids = activeIds()
+        if (loadIndex >= ids.length) {
             loading = false
             loadTick.stop()
             loadLines = []
             allDone = true
+            refreshAuto()
             return
         }
 
-        var name = loadQueue[loadIndex]
-        loadIndex += 1
+        var id = ids[loadIndex]
+        var info = pluginById(id)
 
-        // 演示：第二个插件第一次加载失败，弹对话框
-        if (name === "课堂计时" && !retried) {
+        // 已经在跑的插件直接跳过
+        if (Plugins.isRunning(id)) {
+            loadIndex += 1
+            pushLoadLine(info.name + "（已在运行，跳过）", true)
+            return
+        }
+
+        var ok = Plugins.runPlugin(id)
+        if (!ok) {
             loading = false
             loadTick.stop()
-            failedName = name
-            failedReason = "进程启动后 3 秒内没有响应握手（端口可能被占用）"
+            failedName = info.name
+            failedReason = "进程没能起来：检查插件目录下的入口文件是否完整"
             failDialog.opened = true
             return
         }
 
-        pushLoadLine(name, true)
+        loadIndex += 1
+        pushLoadLine(info.name, true)
     }
 
     function retryLoading() {
         failDialog.opened = false
         retried = true
-        loadIndex = Math.max(0, loadIndex - 1)
         loading = true
         loadTick.restart()
     }
@@ -441,6 +694,7 @@ Item {
     function skipLoading() {
         failDialog.opened = false
         pushLoadLine(failedName, false)
+        loadIndex += 1
         loading = true
         loadTick.restart()
     }

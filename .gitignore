@@ -25,3 +25,15 @@ plugins/*/config.json
 plugins/*/*.json.tmp
 # 大体积录屏：只作本地参考，不入库（需要时再单独加）
 documents/*.mp4
+
+# 本地令牌文件，绝不入库
+*.token
+secrets.txt
+
+# 自启动等运行时状态
+config/
+
+# Worker 构建产物
+market-worker/tmp/
+market-worker/.wrangler/
+market-worker/node_modules/
