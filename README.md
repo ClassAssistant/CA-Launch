@@ -160,8 +160,22 @@ plugins/countdown/
 - 只读：不写节点配置、不执行写操作，状态只代表 TCP 可达；
 - 「重新扫描」= 重启这个本地服务；
 - 起不来时页面显示状态和「重试」，日志在 `config/mspgraph-agent.log`；
-- 源码是从 `../msp-graph/HTML` 复制过来的（`tools/mspgraph/`，去掉 docs/tests/deploy 和 `__pycache__`），
-  上游更新时需要重新复制一次。
+- 圆角用窗口那套 SDF 着色器裁（`roundmask.frag.qsb` + `layer.enabled`）：`WebEngineView` 不吃父级的 `clip`，
+  必须把整块内容渲进 layer 再遮罩，否则网页的白底会从圆角处露出来；
+- 源码来自上游仓库 [MSP-NodeNetworkVisualization](https://github.com/WenJin6470/MSP-NodeNetworkVisualization)
+  的 `HTML/` 目录，放在 `tools/mspgraph/`（去掉 docs/tests/deploy 和 `__pycache__`）。
+
+### 上游更新了怎么同步
+
+```powershell
+python tools/sync_mspgraph.py --check        # 只看上游有没有新提交
+python tools/sync_mspgraph.py                # 有更新就拉下来覆盖 tools/mspgraph
+python tools/sync_mspgraph.py --from-local D:\DELL\Code\课堂助手\msp-graph   # 网络不通时走本地克隆
+```
+
+脚本只拷 `server.py / topology.json / README.md / mspgraph / web / config`，
+同步后把提交号写进 `tools/mspgraph/VENDORED.json`，下次比对用。
+**不要直接改 `tools/mspgraph/` 里的文件**，改了下次同步会被覆盖。
 
 进程清理走了两层：正常退出靠 `aboutToQuit`；启动器被强杀时靠 Windows **Job 对象**
 （`KILL_ON_JOB_CLOSE`），句柄一关系统自动收掉子进程树。

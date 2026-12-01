@@ -158,29 +158,42 @@ Item {
             enterX: 0
             enterY: Theme.revealOffsetY
 
-            Rectangle {
+            // 圆角用窗口同一套 SDF 着色器裁：WebEngineView 不吃父级 clip，
+            // 只能把整块内容先渲进 layer，再用遮罩把四角切出弧线。
+            Item {
                 id: graphFrame
                 anchors.fill: parent
-                radius: 12
-                color: "#FFFFFF"
-                clip: true
+                layer.enabled: true
+                layer.effect: ShaderEffect {
+                    fragmentShader: Qt.resolvedUrl("roundmask.frag.qsb")
+                    property real cardWidth: graphFrame.width
+                    property real cardHeight: graphFrame.height
+                    property real cornerRadius: 12
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 12
+                    color: "#FFFFFF"
+                }
 
                 WebEngineView {
                     id: graphView
                     anchors.fill: parent
-                    anchors.margins: 1
                     visible: page.mspReady
                     url: page.mspReady ? page.mspUrl : "about:blank"
                     backgroundColor: "#FFFFFF"
 
-                    // 嵌入时把网页自己的品牌栏藏掉，避免和启动器的标题重复
+                    // 嵌入时藏掉网页品牌栏、压一压顶栏留白
                     onLoadingChanged: function (request) {
                         if (request.status === WebEngineView.LoadSucceededStatus) {
                             graphView.runJavaScript(
-                                "var b=document.querySelector('.brand');" +
-                                "if(b){b.style.display='none';}" +
-                                "var t=document.querySelector('.topbar');" +
-                                "if(t){t.style.paddingTop='8px';t.style.paddingBottom='8px';}")
+                                "var css=document.createElement('style');" +
+                                "css.id='launcher-embed';" +
+                                "css.textContent=" +
+                                "  '.brand{display:none!important}' +" +
+                                "  '.topbar{padding-top:8px!important;padding-bottom:8px!important}';" +
+                                "document.head.appendChild(css);")
                         }
                     }
                 }
