@@ -191,6 +191,8 @@ class PluginStore(QObject):
         self._dir = Path(plugins_dir)
         self._base_url: str = ""
         self._procs: dict[str, subprocess.Popen] = {}
+        # 独立设置页进程（native 类型插件单独开窗口）
+        self._settings_procs: dict[str, subprocess.Popen] = {}
 
     def set_base_url(self, base_url: str) -> None:
         self._base_url = base_url.rstrip("/")
@@ -338,6 +340,51 @@ class PluginStore(QObject):
 
     # ── 进程 ──────────────────────────────────────────────
     @Slot(str, result=bool)
+    def openNativeSettings(self, plugin_id: str) -> bool:
+        """打开「独立设置页」类型插件的设置窗口。
+
+        和 runPlugin 的区别：
+          · 只跑设置入口（清单里 settings.args，例如 --settings），不跑主程序；
+          · 不传 --parent-pid（这类插件自己管主循环）；
+          · 同一插件的设置窗口已经开着就不再开第二个。
+        """
+        plugin_dir = self.plugin_dir(plugin_id)
+        if plugin_dir is None:
+            return False
+
+        manifest = self._manifest(plugin_dir)
+        settings = (manifest.get('settings') or {})
+        if str(settings.get('type') or '') != 'native':
+            return False
+
+        proc = self._settings_procs.get(plugin_id)
+        if proc is not None:
+            if proc.poll() is None:
+                return True
+            self._settings_procs.pop(plugin_id, None)
+
+        entry = str(settings.get('entry') or self._entry(manifest) or '')
+        target = plugin_dir / entry
+        if not entry or not target.is_file():
+            return False
+        args = settings.get('args') or []
+        if not isinstance(args, list):
+            args = []
+
+        try:
+            new_proc = subprocess.Popen(
+                [sys.executable, str(target)] + [str(a) for a in args],
+                cwd=str(plugin_dir),
+                creationflags=CREATE_NO_WINDOW,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError:
+            return False
+        self._settings_procs[plugin_id] = new_proc
+        return True
+
+    @Slot(str, result=bool)
     def runPlugin(self, plugin_id: str) -> bool:
         plugin_dir = self.plugin_dir(plugin_id)
         if plugin_dir is None:
@@ -422,3 +469,8 @@ class PluginStore(QObject):
         """关掉所有由本进程拉起的插件（启动器退出时调用）。"""
         for plugin_id in list(self._procs.keys()):
             self.stopPlugin(plugin_id)
+        # 独立设置页窗口也一起收掉，避免启动器退出后还留着
+        for plugin_id in list(self._settings_procs.keys()):
+            proc = self._settings_procs.pop(plugin_id, None)
+            if proc is not None and proc.poll() is None:
+                self._kill_tree(proc.pid)

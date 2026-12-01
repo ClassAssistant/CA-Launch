@@ -477,8 +477,8 @@ Item {
                                      || pluginCard.modelData.nativeSettings
                             onClicked: {
                                 if (pluginCard.modelData.nativeSettings) {
-                                    // 原生设置：插件自己开窗口，启动器只负责拉起进程
-                                    Plugins.runPlugin(pluginCard.modelData.id)
+                                    // 独立设置页：只跑插件的设置入口（如 --settings）
+                                    Plugins.openNativeSettings(pluginCard.modelData.id)
                                     page.refresh()
                                 } else {
                                     page.openSettings(pluginCard.modelData)

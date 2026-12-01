@@ -165,7 +165,9 @@ class MspGraphHost(QObject):
             "overlay": str(self._overlay_path),
             "probe": {"enabled": True, "timeout": 0.8},
             "stale_after": 60,
-            "remove_after": 600,
+            # 节点退出后声明文件会保留（见 schedule 的 teardown），
+            # 这里把移除阈值放长，让它在图上以「离线」身份留着，而不是直接消失。
+            "remove_after": 604800,
             "edge_clique_max": 8,
         }
         try:
