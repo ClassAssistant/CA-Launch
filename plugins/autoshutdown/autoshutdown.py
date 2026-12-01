@@ -526,6 +526,27 @@ class ShutdownScheduler(QObject):
 # ================================================================
 #  MSP 节点 —— 对外只提供一个工具：shutdown
 # ================================================================
+def _nodes_dir() -> str:
+    """MSP 节点注册目录：**项目内的** `.msp/nodes`（见 msp_paths.py）。
+
+    规矩是启动器定的：所有节点的声明文件都放在启动器根目录的 .msp/nodes 下，
+    不再写用户主目录的 ~/.msp。这里优先用启动器的 msp_paths，取不到再自己算。
+    """
+    base = Path(__file__).resolve().parents[2]
+    if str(base) not in sys.path:
+        sys.path.insert(0, str(base))
+    try:
+        from msp_paths import nodes_dir as _dir
+        return _dir()
+    except ImportError:
+        path = base / ".msp" / "nodes"
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+        return str(path)
+
+
 class MspBridge(QObject):
     """把插件注册成 MSP 网络里的一个节点。
 
@@ -571,7 +592,8 @@ class MspBridge(QObject):
 
         self.default_seconds = _clamp_int(default_seconds, 5, 300, DEFAULT_COUNTDOWN)
         try:
-            node = MSPNode(self.NODE_ID, preset=Preset.LOCAL_TOOL)  # type: ignore
+            node = MSPNode(self.NODE_ID, preset=Preset.LOCAL_TOOL,  # type: ignore
+                           nodes_dir=_nodes_dir())
             node.tool(self.TOOL_NAME, "弹出关机提醒窗口，倒计时结束后关机")(_tool_shutdown)
             node.on_connected(lambda peer_id, manifest: print(
                 f"[autoshutdown] MSP 节点已连接：{peer_id}", file=sys.stderr))

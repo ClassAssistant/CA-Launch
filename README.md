@@ -150,12 +150,77 @@ plugins/countdown/
 | ![倒计时窗口](docs/screenshots/plugin-countdown.png) | ![节日倒计时](docs/screenshots/plugin-countdown-festival.png) |
 | ![关机提醒](docs/screenshots/plugin-autoshutdown.png) | ![自动关机设置](docs/screenshots/plugin-autoshutdown-settings.png) |
 
+## MSP 节点注册目录（约定）
+
+**所有 MSP 节点的声明文件，一律放在启动器根目录下的 `.msp/nodes/`。**
+
+```
+launcher/
+└── .msp/
+    └── nodes/
+        ├── autoshutdown.json     ← 自动关机插件
+        ├── countdown.json        ← （以后）倒计时插件
+        └── ...
+```
+
+一个节点一个文件，文件名就是节点 id，内容是节点自己写的：
+
+```json
+{
+  "node_id": "autoshutdown",
+  "endpoint": {
+    "transport_type": "tcp",
+    "address": { "host": "127.0.0.1", "port": 12326 }
+  },
+  "timestamp": 1796103525.49
+}
+```
+
+| 字段 | 含义 |
+|---|---|
+| `node_id` | 节点 id，决定文件名，也是别的节点调用它时用的名字 |
+| `endpoint` | 传输类型 + 地址端口（端口每次启动随机分配） |
+| `timestamp` | 最后续租时间（Unix 秒），用来判断节点是否还活着 |
+
+### 规矩
+
+1. **不要再用 `~/.msp/nodes`**。改到项目内，换机器、打包分发时节点列表跟着走，也方便排查；
+2. **代码里不要手写路径**，统一用 `msp_paths.py`：
+
+   ```python
+   from msp_paths import nodes_dir
+
+   node = MSPNode("my_node", preset=Preset.LOCAL_TOOL,
+                  nodes_dir=nodes_dir())
+   ```
+
+3. 插件里引用它（插件在 `plugins/<id>/` 下，往上两层是启动器根目录）：
+
+   ```python
+   import sys
+   from pathlib import Path
+   sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+   from msp_paths import nodes_dir
+   ```
+
+4. `.msp/` **不入库**（在 `.gitignore` 里）——里面是端口和续租时间，每次运行都变；
+5. 节点正常退出时会删掉自己的声明文件；被强杀会留下过期文件，可视化图上 60 秒后自动标成离线，不影响使用。
+
+### 可视化页读的就是这个目录
+
+自动化 → MSP 管理 里的节点图，数据源指向 `.msp/nodes`：
+
+```json
+"sources": [{ "name": "本机 MSP 节点", "type": "dir", "path": "<启动器>/.msp/nodes" }]
+```
+
+所以新节点只要按上面的规矩注册，重启启动器（或点「重新扫描」）就会出现在图里。
 ## MSP 管理（嵌入节点图）
 
 自动化 → MSP 管理 里嵌的是 [msp-graph](../../msp-graph) 的 HTML 实现：启动器会在后台起一个
 **agent 角色**的 msp-graph 服务，然后把它当成网页显示在启动器里。
 
-- 数据源：`~/.msp/nodes`（MSP 节点自己写的声明文件）→ 我们自己的插件节点（如 `autoshutdown`）会出现在图里；
+- 数据源：`.msp/nodes`（项目内的节点声明目录，见上面「MSP 节点注册目录」）→ 我们自己的插件节点（如 `autoshutdown`）会出现在图里；
 - 端口：`127.0.0.1` 上随机挑空闲端口，不占用固定端口；
 - 只读：不写节点配置、不执行写操作，状态只代表 TCP 可达；
 - 「重新扫描」= 重启这个本地服务；
@@ -247,9 +312,16 @@ launcher/
 ├─ tools/make_background.py  背景图生成脚本（QPainter 画等距方块）
 ├─ tools/make_class_image.py 班级图片生成脚本（可换成真实班级照）
 ├─ plugin_store.py          插件扫描 / 配置读写 / 进程管理 / 设置页本地托管
+├─ launcher_settings.py      开机自启动 / 启动后进托盘
+├─ autostart_store.py        自启动插件列表
+├─ msp_paths.py              MSP 节点注册目录（唯一的路径定义）
+├─ msp_graph_host.py         托管 msp-graph 的 agent 服务
+├─ .msp/nodes/               MSP 节点的注册文件（运行时生成，不入库）
 ├─ plugins/                 已安装的插件（一个插件一个目录）
 │  ├─ countdown/            示例插件：通用倒计时（考试 / 节日）
 │  └─ autoshutdown/         示例插件：自动关机（定时 + 20 秒可取消提醒）
+├─ tools/mspgraph/           上游 msp-graph 的 HTML 实现（同步自 GitHub）
+├─ tools/sync_mspgraph.py    同步上游 msp-graph 的脚本
 ├─ tools/build_shaders.ps1   把 roundmask.frag 编译成 .qsb
 ├─ qml/Launcher/roundmask.frag      圆角裁切着色器源码
 ├─ qml/Launcher/roundmask.frag.qsb  编译产物（qsb --qt6）

@@ -90,7 +90,9 @@ print(result.structured)
   窗口创建在主线程完成（Qt 自动排队），避免跨线程操作控件；
 - 没安装 `msp-py` 时**静默降级**：插件照常按时间关机，只是不接入 MSP 网络；
 - 配置里 `"msp": false` 可以不启动节点；
-- 节点地址形如 `127.0.0.1:11339`，由 MSP 自动分配。
+- 节点地址形如 `127.0.0.1:11339`，由 MSP 自动分配；
+- **注册文件写在 `<启动器根目录>/.msp/nodes/autoshutdown.json`**（不是 `~/.msp`），
+  路径统一由 `msp_paths.nodes_dir()` 给出，规矩见启动器 README 的「MSP 节点注册目录」。
 
 > 依赖：`.venv\Scripts\python.exe -m pip install msp-py`
 ## 限制

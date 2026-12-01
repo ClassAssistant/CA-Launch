@@ -25,6 +25,7 @@ from PySide6.QtWebEngineQuick import QtWebEngineQuick
 from autostart_store import AutostartStore
 from launcher_settings import LauncherSettings
 from msp_graph_host import MspGraphHost
+from msp_paths import nodes_dir
 from plugin_store import PluginStore, start_plugin_server
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -184,7 +185,7 @@ def main(argv: list[str] | None = None) -> int:
     msp_graph = MspGraphHost(
         tool_dir=os.path.join(BASE_DIR, "tools", "mspgraph"),
         config_dir=os.path.join(BASE_DIR, "config"),
-        nodes_dir=os.path.join(os.path.expanduser("~"), ".msp", "nodes"),
+        nodes_dir=nodes_dir(),
     )
     settings = LauncherSettings(os.path.join(BASE_DIR, "config", "launcher.json"))
 

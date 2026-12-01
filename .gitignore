@@ -1,4 +1,4 @@
-﻿# 虚拟环境
+# 虚拟环境
 .venv/
 venv/
 
@@ -32,6 +32,9 @@ secrets.txt
 
 # 自启动等运行时状态
 config/
+
+# MSP 节点注册目录（json 里是端口和续租时间，随运行时变）
+.msp/
 
 # Worker 构建产物
 market-worker/tmp/
