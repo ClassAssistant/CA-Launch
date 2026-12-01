@@ -56,6 +56,43 @@
 - 「试一试」会保存当前设置并让插件立刻弹一次窗口，倒计时结束只打印一条日志，**不会关机**；
 - 打开 `dryRun` 后，即使到点也只是走完流程不关机，确认没问题再关掉。
 
+## MSP 节点
+
+插件运行时会把自己注册成一个 **MSP 节点**，对外只提供一个工具：
+
+| 项 | 值 |
+|---|---|
+| 节点 id | `autoshutdown` |
+| 工具 | `shutdown` |
+| 参数 | `reason`（可选，显示在提醒窗口）、`seconds`（可选，0 表示用插件设置里的倒计时） |
+| 返回 | `{"status":"ok","countdown":20,"message":"已弹出关机提醒，20 秒后关机（可取消）"}` |
+
+调用后**立即返回**，不会阻塞到关机；真正的关机在倒计时结束后发生，期间用户可以取消。
+
+### 客户端怎么调
+
+```python
+from msp import MSPNode, Preset
+
+client = MSPNode("my_node", preset=Preset.LOCAL_AI)   # 带发现能力的节点
+client.start()
+
+# 等连上 autoshutdown 后调用
+result = client.call("autoshutdown", "shutdown",
+                     {"reason": "教务处统一下课", "seconds": 30}, timeout=10.0)
+print(result.structured)
+```
+
+### 实现要点
+
+- 角色是 `Preset.LOCAL_TOOL`：只提供工具、不主动发现别人（accept-only）；
+- MSP 在**后台线程**里调用工具，所以工具函数里只 `emit` 一个 Qt 信号，
+  窗口创建在主线程完成（Qt 自动排队），避免跨线程操作控件；
+- 没安装 `msp-py` 时**静默降级**：插件照常按时间关机，只是不接入 MSP 网络；
+- 配置里 `"msp": false` 可以不启动节点；
+- 节点地址形如 `127.0.0.1:11339`，由 MSP 自动分配。
+
+> 依赖：`.venv\Scripts\python.exe -m pip install msp-py`
 ## 限制
 
 - **插件随启动器退出**：启动器关闭后插件进程结束，到点不会关机。

@@ -259,6 +259,9 @@ html, body {
 .switch input:checked + .track .knob { transform: translateX(20px); }
 
 /* ── 说明 / 按钮 ──────────────────────────────── */
+.mono { font-family: Consolas, 'Courier New', monospace; color: var(--text); font-size: 12.5px; }
+.dim { color: var(--text-faint); font-size: 12px; }
+
 .note {
   margin: 10px 0 0;
   color: var(--text-faint);

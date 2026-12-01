@@ -42,6 +42,19 @@ from PySide6.QtWidgets import (
     QApplication, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget,
 )
 
+from typing import Annotated
+
+# ================================================================
+#  MSP SDK 可选导入 —— 没装时插件照常工作，只是不接入 MSP 网络
+# ================================================================
+try:
+    from msp import MSPNode, Preset  # type: ignore
+    _HAS_MSP: bool = True
+except ImportError:  # pragma: no cover - 没装 SDK 时走这里
+    MSPNode = None  # type: ignore
+    Preset = None  # type: ignore
+    _HAS_MSP = False
+
 SELF_DIR: Path = Path(__file__).resolve().parent
 CONFIG_PATH: Path = SELF_DIR / "config.json"
 
@@ -65,6 +78,7 @@ def default_config() -> dict:
         "daily": True,
         "countdown": DEFAULT_COUNTDOWN,
         "dryRun": False,
+        "msp": True,
         "lastFired": "",
         "previewOnce": False,
     }
@@ -104,6 +118,7 @@ def normalize(raw: dict) -> dict:
     cfg["daily"] = bool(cfg.get("daily", True))
     cfg["countdown"] = _clamp_int(cfg.get("countdown"), 5, 300, DEFAULT_COUNTDOWN)
     cfg["dryRun"] = bool(cfg.get("dryRun", False))
+    cfg["msp"] = bool(cfg.get("msp", True))
     cfg["lastFired"] = str(cfg.get("lastFired") or "")
     cfg["previewOnce"] = bool(cfg.get("previewOnce", False))
     return cfg
@@ -186,10 +201,12 @@ class ShutdownWindow(QWidget):
     cancelled = Signal()
     expired = Signal()
 
-    def __init__(self, seconds: int = DEFAULT_COUNTDOWN, parent: QWidget | None = None) -> None:
+    def __init__(self, seconds: int = DEFAULT_COUNTDOWN, reason: str = "",
+                 parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._total = max(1, int(seconds))
         self._left = self._total
+        self._reason = (reason or "").strip()[:60]
         self._drag_offset = None
 
         self.setWindowTitle("自动关机提醒")
@@ -217,7 +234,9 @@ class ShutdownWindow(QWidget):
         title.setAlignment(Qt.AlignCenter)
         layout.addWidget(title)
 
-        sub = QLabel("倒计时结束后自动关机，你可以取消", self)
+        sub_text = (f"{self._reason} · 倒计时结束后关机"
+                    if self._reason else "倒计时结束后自动关机，你可以取消")
+        sub = QLabel(sub_text, self)
         sub.setFont(QFont("微软雅黑", 9))
         sub.setStyleSheet(f"color: {TEXT_DIM}; background: transparent;")
         sub.setAlignment(Qt.AlignCenter)
@@ -443,9 +462,13 @@ class ShutdownScheduler(QObject):
         self._cfg = cfg
         self._show_window(cfg, preview=True)
 
-    def _show_window(self, cfg: dict, preview: bool) -> None:
-        seconds = _clamp_int(cfg.get("countdown"), 5, 300, DEFAULT_COUNTDOWN)
-        window = ShutdownWindow(seconds)
+    def _show_window(self, cfg: dict, preview: bool,
+                     seconds: int | None = None, reason: str = "") -> None:
+        if seconds is None:
+            seconds = _clamp_int(cfg.get("countdown"), 5, 300, DEFAULT_COUNTDOWN)
+        else:
+            seconds = _clamp_int(seconds, 5, 300, DEFAULT_COUNTDOWN)
+        window = ShutdownWindow(seconds, reason=reason)
         self._window = window
 
         def on_cancelled() -> None:
@@ -473,6 +496,18 @@ class ShutdownScheduler(QObject):
         window.activateWindow()
         QApplication.beep()
 
+    def show_warning(self, seconds: int = 0, reason: str = "", preview: bool = False) -> bool:
+        """弹一次关机提醒（MSP 工具与设置页预览都走这里）。
+
+        返回 False 表示窗口已经开着，本次请求被忽略。
+        """
+        if self._window is not None:
+            print("[autoshutdown] 已有提醒窗口在显示，忽略新的请求", file=sys.stderr)
+            return False
+        self._show_window(self._cfg, preview=preview,
+                          seconds=seconds or None, reason=reason)
+        return True
+
     # ------------------------------------------------------------
     def status(self) -> dict:
         cfg = self._cfg
@@ -486,6 +521,136 @@ class ShutdownScheduler(QObject):
             "next": target.strftime("%Y-%m-%d %H:%M") if target else "",
             "windowOpen": self._window is not None,
         }
+
+
+# ================================================================
+#  MSP 节点 —— 对外只提供一个工具：shutdown
+# ================================================================
+class MspBridge(QObject):
+    """把插件注册成 MSP 网络里的一个节点。
+
+    · 角色：``Preset.LOCAL_TOOL`` —— 只提供工具，不主动发现别人（accept-only）；
+    · 工具：``shutdown`` —— 弹出关机提醒窗口，倒计时结束后关机；
+    · 线程：MSP 在后台线程调用工具，所以工具里只 emit 信号，
+      真正的窗口创建在 Qt 主线程完成（Qt 会自动排队）。
+    """
+
+    NODE_ID: str = "autoshutdown"
+    TOOL_NAME: str = "shutdown"
+
+    #: (倒计时秒数, 关机原因) —— 由工具线程发出，主线程接收
+    shutdown_requested = Signal(int, str)
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+        self._node = None
+        self._endpoint: str = ""
+        self._error: str = ""
+        self.default_seconds: int = DEFAULT_COUNTDOWN
+
+    # ------------------------------------------------------------
+    @property
+    def running(self) -> bool:
+        return self._node is not None
+
+    @property
+    def endpoint(self) -> str:
+        return self._endpoint
+
+    @property
+    def error(self) -> str:
+        return self._error
+
+    def start(self, default_seconds: int = DEFAULT_COUNTDOWN) -> bool:
+        """启动节点并注册工具；返回是否启动成功。"""
+        if not _HAS_MSP:
+            self._error = "未安装 msp-py（pip install msp-py）"
+            return False
+        if self._node is not None:
+            return True
+
+        self.default_seconds = _clamp_int(default_seconds, 5, 300, DEFAULT_COUNTDOWN)
+        try:
+            node = MSPNode(self.NODE_ID, preset=Preset.LOCAL_TOOL)  # type: ignore
+            node.tool(self.TOOL_NAME, "弹出关机提醒窗口，倒计时结束后关机")(_tool_shutdown)
+            node.on_connected(lambda peer_id, manifest: print(
+                f"[autoshutdown] MSP 节点已连接：{peer_id}", file=sys.stderr))
+            node.on_disconnected(lambda peer_id: print(
+                f"[autoshutdown] MSP 节点已断开：{peer_id}", file=sys.stderr))
+            node.start(settle=False)
+        except Exception as exc:  # noqa: BLE001
+            self._error = f"节点启动失败：{exc}"
+            self._node = None
+            print(f"[autoshutdown] {self._error}", file=sys.stderr)
+            return False
+
+        self._node = node
+        self._endpoint = str(getattr(node, "endpoint", "") or "")
+        self._error = ""
+        _set_active_bridge(self)
+        print(f"[autoshutdown] MSP 节点已启动：node_id={self.NODE_ID} "
+              f"tool={self.TOOL_NAME} endpoint={self._endpoint}", file=sys.stderr)
+        return True
+
+    def stop(self) -> None:
+        node = self._node
+        self._node = None
+        _set_active_bridge(None)
+        if node is None:
+            return
+        try:
+            node.stop()
+            print("[autoshutdown] MSP 节点已停止", file=sys.stderr)
+        except Exception as exc:  # noqa: BLE001
+            print(f"[autoshutdown] MSP 节点停止失败（忽略）：{exc}", file=sys.stderr)
+
+    # ------------------------------------------------------------
+    def status(self) -> dict:
+        return {
+            "available": _HAS_MSP,
+            "running": self.running,
+            "node": self.NODE_ID,
+            "tool": self.TOOL_NAME,
+            "endpoint": self._endpoint,
+            "error": self._error,
+        }
+
+
+#: 当前生效的桥（MSP 在别的线程调用工具时用它把请求转回主线程）
+_ACTIVE_BRIDGE: "MspBridge | None" = None
+
+
+def _set_active_bridge(bridge: "MspBridge | None") -> None:
+    global _ACTIVE_BRIDGE
+    _ACTIVE_BRIDGE = bridge
+
+
+def _tool_shutdown(
+    reason: Annotated[str, "关机原因，会显示在提醒窗口里"] = "",
+    seconds: Annotated[int, "提醒窗口的倒计时秒数，0 表示使用插件设置"] = 0,
+) -> dict:
+    """弹出关机提醒窗口，倒计时结束后关机。
+
+    注意：本函数由 MSP 在后台线程调用，**不要碰任何 Qt 控件**；
+    只把请求通过信号发回主线程，然后立刻返回。
+    """
+    bridge = _ACTIVE_BRIDGE
+    if bridge is None:
+        return {"status": "err", "message": "关机节点未就绪"}
+
+    try:
+        secs = int(seconds)
+    except (TypeError, ValueError):
+        secs = 0
+    secs = _clamp_int(secs, 5, 300, bridge.default_seconds) if secs > 0 else bridge.default_seconds
+
+    bridge.shutdown_requested.emit(secs, str(reason or ""))
+    print(f"[autoshutdown] MSP 调用 shutdown：{secs} 秒 · 原因={reason!r}", file=sys.stderr)
+    return {
+        "status": "ok",
+        "countdown": secs,
+        "message": f"已弹出关机提醒，{secs} 秒后关机（可取消）",
+    }
 
 
 # ================================================================
@@ -558,6 +723,12 @@ def print_status() -> int:
         "countdown": cfg.get("countdown"),
         "dryRun": bool(cfg.get("dryRun")),
         "next": target.strftime("%Y-%m-%d %H:%M") if target else "",
+        "msp": {
+            "available": _HAS_MSP,
+            "enabled": bool(cfg.get("msp", True)),
+            "node": MspBridge.NODE_ID,
+            "tool": MspBridge.TOOL_NAME,
+        },
     }
     print(json.dumps(payload, ensure_ascii=False))
     return 0
@@ -565,7 +736,18 @@ def print_status() -> int:
 
 def run_app(parent_pid: int = 0, preview: bool = False, dry_run: bool = False) -> int:
     app = QApplication(qt_argv(sys.argv))
-    scheduler = ShutdownScheduler(load_config(), force_dry_run=dry_run)
+    cfg = load_config()
+    scheduler = ShutdownScheduler(cfg, force_dry_run=dry_run)
+
+    # ── MSP 节点：对外只提供 shutdown 一个工具 ──────────────
+    bridge = MspBridge()
+    bridge.shutdown_requested.connect(
+        lambda secs, reason: scheduler.show_warning(secs, reason))
+    if cfg.get("msp", True):
+        bridge.start(_clamp_int(cfg.get("countdown"), 5, 300, DEFAULT_COUNTDOWN))
+    else:
+        print("[autoshutdown] 配置里关闭了 MSP，节点不启动", file=sys.stderr)
+    app.aboutToQuit.connect(bridge.stop)
 
     if preview:
         QTimer.singleShot(300, scheduler.preview)

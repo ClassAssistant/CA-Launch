@@ -95,6 +95,38 @@
       </div>
     </section>
 
+    <!-- MSP 节点 -->
+    <section class="card">
+      <div class="card-head">
+        <h2>MSP 节点</h2>
+        <span class="hint">别的程序可以调用它来关机</span>
+      </div>
+
+      <div class="row">
+        <label>节点</label>
+        <span class="mono">autoshutdown</span>
+      </div>
+      <div class="row">
+        <label>工具</label>
+        <span class="mono">shutdown</span>
+      </div>
+      <div class="row">
+        <label>参数</label>
+        <span class="mono">reason</span>
+        <span class="dim">（可选，显示在提醒窗口）</span>
+      </div>
+      <div class="row">
+        <label></label>
+        <span class="mono">seconds</span>
+        <span class="dim">（可选，0 表示用这里的倒计时）</span>
+      </div>
+
+      <p class="note">
+        其他 MSP 节点调用 <span class="mono">shutdown</span> 后，会弹出上面这个提醒窗口，
+        倒计时结束关机、期间可取消。需要插件运行且已安装 <span class="mono">msp-py</span>。
+      </p>
+    </section>
+
     <p class="note foot-note">
       提醒依赖插件在后台运行：启动器关闭时插件会一起退出，届时到点不会关机。
     </p>

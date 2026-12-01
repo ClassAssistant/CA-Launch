@@ -3,7 +3,7 @@
   "name": "自动关机",
   "version": "1.0.0",
   "author": "课堂助手",
-  "description": "到设定时间弹出提醒窗口，倒计时结束后自动关机；倒计时期间可以取消。",
+  "description": "到设定时间弹出提醒窗口，倒计时结束后自动关机；倒计时期间可以取消。同时作为 MSP 节点提供 shutdown 工具。",
   "icon": "icon.svg",
   "runtime": "python",
   "entry": "autoshutdown.py",
