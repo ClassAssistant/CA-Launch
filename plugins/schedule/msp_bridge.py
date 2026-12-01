@@ -248,6 +248,9 @@ class MSPBridge:
     #: 上一次的课时状态：unknown / in_class / break / after_school
     _prev_state: str = 'unknown'
 
+    #: 自定义信号上次触发的 HH:MM（防止一分钟内重复发）
+    _last_event_minute: str = ''
+
     # ================================================================
     #  生命周期
     # ================================================================
@@ -300,20 +303,34 @@ class MSPBridge:
         node: Any = MSPNode(cls.NODE_ID, preset=Preset.LOCAL_TOOL,  # type: ignore
                             nodes_dir=nodes_dir)
 
-        # ---- 注册 3 个工具（清单见 TOOL_SPECS，设置页也用它展示）----
+        # ---- 按清单注册工具与信号（用户在设置页可以增删改）----
+        from msp_catalog import (enabled_signals, enabled_tools, load_catalog,
+                                 next_event_path)
+
+        catalog = load_catalog()
         handlers: Dict[str, Any] = {
             cls.TOOL_LESSON_STATE: _tool_get_lesson_state,
             cls.TOOL_TODAY_SCHEDULE: _tool_get_today_schedule,
             cls.TOOL_SWAP_COURSE: _tool_swap_course,
         }
-        for spec in cls.TOOL_SPECS:
-            handler = handlers.get(str(spec['name']))
+        for spec in enabled_tools(catalog):
+            name: str = str(spec.get('name') or '')
+            if not name:
+                continue
+            desc: str = str(spec.get('desc') or '')
+            handler = handlers.get(name)
             if handler is not None:
-                node.tool(str(spec['name']), str(spec['desc']))(handler)
+                node.tool(name, desc)(handler)
+            else:
+                # 用户自己加的占位工具：能被看见、被调用，但明确返回「未实现」
+                node.tool(name, f'{desc}（占位：该工具尚未实现）')(_tool_placeholder)
 
-        # ---- 声明 2 个信号路径（进能力清单，对端可据此判断）----
-        for spec in cls.SIGNAL_SPECS:
-            node.declare_signal(str(spec['name']), description=str(spec['desc']))
+        for spec in enabled_signals(catalog):
+            name = str(spec.get('name') or '')
+            if not name:
+                continue
+            path: str = name if spec.get('builtin') else next_event_path(name)
+            node.declare_signal(path, description=str(spec.get('desc') or ''))
 
         # ---- 连接状态回调（仅打日志；回调在握手线程里执行）----
         node.on_connected(
@@ -356,6 +373,9 @@ class MSPBridge:
                 endpoint = str(node.endpoint)
             except Exception:  # noqa: BLE001
                 endpoint = ''
+        from msp_catalog import enabled_signals, enabled_tools, load_catalog
+
+        catalog = load_catalog()
         return {
             'available': _HAS_MSP,
             'enabled': msp_enabled(),
@@ -363,8 +383,10 @@ class MSPBridge:
             'node_id': cls.NODE_ID,
             'endpoint': endpoint,
             'nodes_dir': _nodes_dir(),
-            'tools': [dict(spec) for spec in cls.TOOL_SPECS],
-            'signals': [dict(spec) for spec in cls.SIGNAL_SPECS],
+            'tools': enabled_tools(catalog),
+            'signals': enabled_signals(catalog),
+            'allTools': catalog.get('tools', []),
+            'allSignals': catalog.get('signals', []),
         }
 
     @classmethod
@@ -615,6 +637,41 @@ class MSPBridge:
 
         cls._prev_state = state
 
+        # 自定义信号：到点发布一次（同一分钟内只发一次）
+        try:
+            cls._publish_custom_events(time_str)
+        except Exception as e:  # noqa: BLE001
+            logger.warning(f"[MSP] 发布自定义事件失败（忽略）：{e}")
+
+    @classmethod
+    def _publish_custom_events(cls, time_str: str) -> None:
+        """把清单里配了触发时间（HH:MM）的自定义信号按时发出去。
+
+        路径统一是 `schedule.event.<name>`，载荷 `{event, triggerTime}`，
+        和原来 KnotLink 事件系统的语义一致；同一分钟内不重复发。
+        """
+        from msp_catalog import enabled_signals, load_catalog, next_event_path
+
+        hhmm: str = str(time_str or '')[0:5]
+        if not hhmm:
+            return
+        if cls._last_event_minute == hhmm:
+            return
+
+        fired: bool = False
+        for spec in enabled_signals(load_catalog()):
+            if spec.get('builtin'):
+                continue
+            if str(spec.get('trigger') or '').strip() != hhmm:
+                continue
+            path: str = next_event_path(str(spec.get('name') or ''))
+            payload = {'event': spec.get('name'), 'triggerTime': hhmm}
+            cls._node.publish(path, payload)
+            logger.info(f"[MSP] ▶ 发布自定义信号 {path}：{payload}")
+            fired = True
+        if fired:
+            cls._last_event_minute = hhmm
+
     @classmethod
     def _publish_class_start(cls, lesson_key: Optional[str],
                              now: dtime) -> None:
@@ -859,6 +916,11 @@ class MSPBridge:
 #  —— 单独定义是为了让 MSP 能从「函数签名 + 类型注解」自动生成 JSON Schema；
 #     它们只是薄薄一层，真正的逻辑在 MSPBridge 里。
 # ================================================================
+def _tool_placeholder() -> Dict[str, Any]:
+    """用户自定义工具的占位实现：让对端能看到，但明确说明没有实现。"""
+    return {'status': 'err', 'message': '该工具是课表设置里新增的占位项，尚未实现'}
+
+
 def _tool_get_lesson_state() -> dict:
     """查询当前实时上课状态。"""
     try:

@@ -342,11 +342,6 @@ def main() -> None:
     debug_config: DebugConfig = DebugConfig()
     logger.info(f"DebugConfig 创建完成：enabled={debug_config.enabled}")
 
-    #  3c-1. 高考倒计时年份自动滚动（复用 DebugConfig 模拟日期：每年 8 月 1 日 +1）
-    try:
-        theme_manager.apply_gk_year_auto_advance(debug_config)
-    except Exception as e:  # noqa: BLE001
-        logger.warning(f"高考倒计时年份自动滚动失败（忽略）：{e}")
 
     #  3d. 解析显示规则：命中则覆盖时间表/课程表路径并写回 INI
     #      「单周 / 双周」显示规则需要单双周校准（基础设置页）作为基准
@@ -506,29 +501,6 @@ def main() -> None:
     # fullscreen_window 默认隐藏，通过全屏时间按钮触发显示
     logger.info("窗口内容已显示")
 
-    # ================================================================
-    #  第6.4步：高考倒计时窗口（默认打开，按主配置 countdown_enabled 控制）
-    #  ★ 延迟到事件循环启动后创建，避免阻塞启动流程
-    # ================================================================
-
-    def _init_countdown() -> None:
-        """启动后按配置打开高考倒计时窗口（默认开启）。"""
-        try:
-            from schedule_countdown import show_countdown_window  # noqa: E402
-        except ImportError as e:
-            logger.warning(f"高考倒计时模块加载失败：{e}")
-            return
-        if not getattr(theme_manager, 'countdown_enabled', True):
-            logger.info("高考倒计时已关闭（countdown_enabled=false），跳过默认打开")
-            return
-        show_countdown_window(
-            gk_year=getattr(theme_manager, 'gk_year', 2026),
-            screen_width=theme_manager.screen_width,
-            screen_height=theme_manager.screen_height,
-        )
-        logger.info("高考倒计时窗口已默认打开")
-
-    QTimer.singleShot(0, _init_countdown)
 
     # ================================================================
     #  第6.4b步：开机自启动（默认开启，按主配置 autostart 注册到注册表 Run 键）
