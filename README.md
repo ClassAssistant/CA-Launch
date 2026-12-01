@@ -208,6 +208,25 @@ launcher/
 
 ### 可视化页读的就是这个目录
 
+### 节点详情里的「能力 / 工具」
+
+声明文件只有 `node_id / endpoint / timestamp`，不含"提供了哪些工具"。所以启动器会按插件清单生成一份 overlay：
+
+```json
+// plugins/<id>/plugin.json
+"msp": { "node": "autoshutdown", "tools": ["shutdown"] }
+```
+
+启动器启动可视化服务前，把这些汇总成 `config/mspgraph-overlay.json`，再用
+`overlay` 字段交给 msp-graph；点开节点就能看到 **能力 / 工具**、显示名和简介。
+
+**外部客户端要能看到这些节点，必须把 `nodes_dir` 指到同一个目录**：
+
+```python
+from msp import MSPNode, Preset
+client = MSPNode("my_client", preset=Preset.LOCAL_AI,
+                 nodes_dir=r"<启动器>\.msp\nodes")   # 不写就用 ~/.msp/nodes，会找不到
+```
 自动化 → MSP 管理 里的节点图，数据源指向 `.msp/nodes`：
 
 ```json

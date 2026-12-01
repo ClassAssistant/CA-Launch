@@ -12,6 +12,10 @@
     "entry": "settings/index.html",
     "title": "自动关机"
   },
+  "msp": {
+    "node": "autoshutdown",
+    "tools": ["shutdown"]
+  },
   "tags": ["课堂", "系统", "工具"],
   "homepage": ""
 }

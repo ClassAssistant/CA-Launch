@@ -11,6 +11,10 @@
     "type": "native",
     "title": "电子课表"
   },
+  "msp": {
+    "node": "schedule4",
+    "tools": ["get-lesson-state", "get-today-schedule", "swap-course"]
+  },
   "tags": [
     "课表",
     "课堂",

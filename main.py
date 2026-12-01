@@ -186,6 +186,7 @@ def main(argv: list[str] | None = None) -> int:
         tool_dir=os.path.join(BASE_DIR, "tools", "mspgraph"),
         config_dir=os.path.join(BASE_DIR, "config"),
         nodes_dir=nodes_dir(),
+        plugins_dir=PLUGINS_DIR,
     )
     settings = LauncherSettings(os.path.join(BASE_DIR, "config", "launcher.json"))
 

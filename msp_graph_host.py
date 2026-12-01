@@ -31,12 +31,15 @@ class MspGraphHost(QObject):
     stateChanged = Signal()
 
     def __init__(self, tool_dir: Path, config_dir: Path,
-                 nodes_dir: Path, parent: QObject | None = None) -> None:
+                 nodes_dir: Path, plugins_dir: Path | None = None,
+                 parent: QObject | None = None) -> None:
         super().__init__(parent)
         self._tool_dir = Path(tool_dir)
         self._config_dir = Path(config_dir)
         self._nodes_dir = Path(nodes_dir)
+        self._plugins_dir = Path(plugins_dir) if plugins_dir else None
         self._config_path = self._config_dir / "mspgraph-agent.json"
+        self._overlay_path = self._config_dir / "mspgraph-overlay.json"
         self._log_path = self._config_dir / "mspgraph-agent.log"
 
         self._proc: subprocess.Popen | None = None
@@ -150,6 +153,7 @@ class MspGraphHost(QObject):
             self._nodes_dir.mkdir(parents=True, exist_ok=True)
         except OSError:
             pass
+        self._write_overlay()
         cfg = {
             "site": "classroom",
             "device": "launcher",
@@ -158,6 +162,7 @@ class MspGraphHost(QObject):
             "sources": [
                 {"name": "本机 MSP 节点", "type": "dir", "path": str(self._nodes_dir)},
             ],
+            "overlay": str(self._overlay_path),
             "probe": {"enabled": True, "timeout": 0.8},
             "stale_after": 60,
             "remove_after": 600,
@@ -170,6 +175,43 @@ class MspGraphHost(QObject):
             return True
         except OSError:
             return False
+
+    def _write_overlay(self) -> None:
+        """从插件清单生成展示用的 overlay：节点名、角色、简介、工具列表。
+
+        声明文件里只有 node_id / endpoint / timestamp，不含"这个节点提供哪些工具"，
+        而 msp-graph 的 overlay 支持覆盖展示字段（含 tools），所以在这里补上。
+        数据源是各插件 plugin.json 里的 `msp` 段，插件自己声明，启动器汇总。
+        """
+        nodes: list[dict] = []
+        if self._plugins_dir is not None and self._plugins_dir.is_dir():
+            for child in sorted(self._plugins_dir.iterdir(), key=lambda p: p.name.lower()):
+                manifest_path = child / "plugin.json"
+                if not manifest_path.is_file():
+                    continue
+                try:
+                    manifest = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+                except (OSError, json.JSONDecodeError):
+                    continue
+                msp = manifest.get("msp") or {}
+                node_id = str(msp.get("node") or "").strip()
+                if not node_id:
+                    continue
+                tools = [str(t) for t in (msp.get("tools") or []) if str(t).strip()]
+                nodes.append({
+                    "node_id": node_id,
+                    "label": str(manifest.get("name") or node_id),
+                    "role": "启动器插件",
+                    "description": str(manifest.get("description") or ""),
+                    "tools": tools,
+                })
+        payload = {"nodes": nodes}
+        try:
+            self._config_dir.mkdir(parents=True, exist_ok=True)
+            self._overlay_path.write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        except OSError:
+            pass
 
     def _check_health(self) -> None:
         if self._proc is None or self._proc.poll() is not None:
