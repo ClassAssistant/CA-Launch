@@ -62,7 +62,11 @@ Item {
     }
 
     onActiveChanged: if (active) replay()
-    Component.onCompleted: replay()
+    Component.onCompleted: {
+        replay()
+        // 先把自启动清单读进来，底部那行「自启动列表 · N 个插件」才不会显示 0
+        refreshAuto()
+    }
 
     // ── 启动器打开时自动拉起「自启动列表」────────────────────
     function autostartOnBoot() {
@@ -397,7 +401,7 @@ Item {
             anchors.leftMargin: 20
             anchors.rightMargin: 20
             anchors.bottomMargin: 20
-            height: 126
+            height: 136
             enterX: 0
             enterY: 12
 
@@ -431,16 +435,16 @@ Item {
 
                     PButton {
                         width: (parent.width - 8) / 2
-                        height: 35
+                        height: 44
                         text: "班级设置"
-                        fontSize: 12
+                        fontSize: 13
                     }
 
                     PButton {
                         width: (parent.width - 8) / 2
-                        height: 35
+                        height: 44
                         text: "自启动插件列表"
-                        fontSize: 12
+                        fontSize: 13
                         onClicked: page.enterAutoMode()
                     }
                 }
