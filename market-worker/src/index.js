@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 插件市场上传服务
  *
  * 路由：
@@ -35,6 +35,12 @@ export default {
       return json({ ok: true, at: new Date().toISOString() });
     }
 
+    // 更新模式下，页面按名称查已有条目
+    if (url.pathname === '/api/plugin') {
+      if (request.method !== 'GET') return json({ ok: false, error: '请用 GET' }, 405);
+      return pluginInfo(url, env);
+    }
+
     if (url.pathname === '/api/upload') {
       if (request.method !== 'POST') return json({ ok: false, error: '请用 POST' }, 405);
       return upload(request, env);
@@ -43,6 +49,29 @@ export default {
     return json({ ok: false, error: 'not found' }, 404);
   },
 };
+
+// ================================================================
+//  查询已有插件（更新模式用）
+// ================================================================
+function findPlugin(doc, key) {
+  const want = String(key || '').trim().toLowerCase();
+  if (!want) return null;
+  const list = doc.plugins || [];
+  return (
+    list.find((p) => String(p.id).toLowerCase() === want) ||
+    list.find((p) => String(p.name || '').toLowerCase() === want) ||
+    null
+  );
+}
+
+async function pluginInfo(url, env) {
+  const id = (url.searchParams.get('id') || '').trim();
+  if (!id) return json({ ok: false, error: '缺少 id' }, 400);
+  const doc = await readIndex(env);
+  const hit = findPlugin(doc, id);
+  return json({ ok: true, exists: !!hit, plugin: hit });
+}
+
 
 // ================================================================
 //  上传
@@ -57,8 +86,9 @@ async function upload(request, env) {
     return json({ ok: false, error: '需要先通过 Cloudflare Access 登录' }, 401);
   }
 
-  const id = (request.headers.get('x-plugin-id') || '').trim();
+  const id = (request.headers.get('x-plugin-id') || '').trim().toLowerCase();
   const version = (request.headers.get('x-plugin-version') || '').trim();
+  const mode = (request.headers.get('x-plugin-mode') || 'new').trim().toLowerCase();
   const sha256 = (request.headers.get('x-plugin-sha256') || '').trim().toLowerCase();
   // meta 用 base64 传（HTTP 头只允许 ASCII），解码后再解析
   let meta = {};
@@ -76,6 +106,17 @@ async function upload(request, env) {
   if (!/^[a-z0-9][a-z0-9_-]{1,31}$/.test(id)) return json({ ok: false, error: '插件 id 不合法' }, 400);
   if (!/^\d+\.\d+\.\d+$/.test(version)) return json({ ok: false, error: '版本号不合法' }, 400);
   if (!/^[a-f0-9]{64}$/.test(sha256)) return json({ ok: false, error: 'sha256 不合法' }, 400);
+  if (mode !== 'new' && mode !== 'update') return json({ ok: false, error: 'mode 只能是 new 或 update' }, 400);
+
+  // 「新插件」不允许覆盖已有条目；「更新插件」必须存在，防止名字打错建出个新条目
+  const indexBefore = await readIndex(env);
+  const existing = findPlugin(indexBefore, id);
+  if (mode === 'new' && existing) {
+    return json({ ok: false, error: `插件 ${id} 已存在（当前 ${existing.version}），请用「更新插件」` }, 409);
+  }
+  if (mode === 'update' && !existing) {
+    return json({ ok: false, error: `插件 ${id} 不存在，新建请用「新插件」` }, 404);
+  }
 
   const maxBytes = Number(env.MAX_BYTES || 20971520);
   const len = Number(request.headers.get('content-length') || 0);
@@ -100,14 +141,16 @@ async function upload(request, env) {
   }
 
   // 3) 更新索引
+  // 表单优先：页面上填的简介/名字覆盖包里的；更新模式下没填的字段沿用旧值
+  const prev = existing || {};
   const entry = {
     id,
-    name: meta.name || id,
+    name: meta.name || prev.name || id,
     version,
-    summary: meta.summary || '',
-    author: meta.author || '',
-    tags: Array.isArray(meta.tags) ? meta.tags : [],
-    settings: meta.settings || { type: 'html' },
+    summary: (typeof meta.summary === 'string' && meta.summary.trim() ? meta.summary.trim() : prev.summary || ''),
+    author: meta.author || prev.author || '',
+    tags: Array.isArray(meta.tags) && meta.tags.length ? meta.tags : prev.tags || [],
+    settings: meta.settings || prev.settings || { type: 'html' },
     size: len,
     sha256,
     package: { url: primaryUrl, provider: 'r2' },
