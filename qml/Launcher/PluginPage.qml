@@ -153,11 +153,6 @@ Item {
         } else if (subIndex === 1) {
             marketPop.restart()
             marketHeader.play()
-            for (var j = 0; j < marketRep.count; ++j) {
-                var b = marketRep.itemAt(j)
-                if (b && b.playReveal)
-                    b.playReveal()
-            }
         } else if (subIndex === 2) {
             autostartPop.restart()
             autostartPage.refresh()
@@ -496,7 +491,7 @@ Item {
         }
     }
 
-    // ══════════ 插件市场（占位）══════════
+    // ══════════ 插件市场（接 Cloudflare R2）══════════
     Item {
         id: market
         anchors.left: sidebar.right
@@ -508,6 +503,35 @@ Item {
         visible: opacity > 0
         z: page.subIndex === 1 ? 2 : 1
         Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+        // 市场状态（上下文属性不能直接在绑定里读，先搬进本地属性）
+        property bool mLoading: false
+        property string mError: ""
+        property var mPlugins: []
+
+        function syncMarket() {
+            var s
+            try {
+                s = JSON.parse(Market.stateJson)
+            } catch (e) {
+                return
+            }
+            mLoading = s.loading === true
+            mError = s.error || ""
+            mPlugins = s.plugins || []
+        }
+
+        Timer {
+            interval: 400
+            repeat: true
+            running: page.subIndex === 1
+            onTriggered: market.syncMarket()
+        }
+
+        Component.onCompleted: {
+            Market.refresh()
+            syncMarket()
+        }
 
         Column {
             anchors.fill: parent
@@ -528,6 +552,7 @@ Item {
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 2
+
                         Text {
                             text: "插件市场"
                             color: "#FFFFFF"
@@ -536,46 +561,22 @@ Item {
                             font.weight: Font.DemiBold
                         }
                         Text {
-                            text: "插件仓库还没上线，这里先放占位"
-                            color: Theme.textOnDarkDim
+                            text: market.mError !== ""
+                                  ? market.mError
+                                  : (market.mLoading ? "正在拉取插件列表…"
+                                                     : market.mPlugins.length + " 个插件 · 来自 dl.raspiserve.top")
+                            color: market.mError !== "" ? "#FFD8D2" : Theme.textOnDarkDim
                             font.family: Theme.fontFamily
                             font.pixelSize: 11
                         }
                     }
-                }
-            }
 
-            Reveal {
-                index: 1
-                width: parent.width
-                height: 40
-                enterX: 0
-                enterY: Theme.revealOffsetY
-
-                Rectangle {
-                    anchors.fill: parent
-                    radius: 7
-                    color: Theme.surface
-                    border.width: 1
-                    border.color: Theme.border
-
-                    Icon {
-                        x: 12
+                    PButton {
+                        anchors.right: parent.right
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 16
-                        height: 16
-                        name: "search"
-                        strokeColor: Theme.textFaint
-                    }
-
-                    Text {
-                        anchors.left: parent.left
-                        anchors.leftMargin: 38
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "搜索插件名称、作者或关键词"
-                        color: Theme.textFaint
-                        font.family: Theme.fontFamily
-                        font.pixelSize: 12
+                        text: "刷新"
+                        enabled: !market.mLoading
+                        onClicked: Market.refresh()
                     }
                 }
             }
@@ -587,100 +588,103 @@ Item {
                 spacing: 12
 
                 Repeater {
-                    id: marketRep
-                    model: [
-                        { name: "白板协作", author: "课堂组", tag: "课堂", desc: "多人在线白板，支持笔迹与图片" },
-                        { name: "随机点名", author: "课堂组", tag: "课堂", desc: "按名单随机抽人，带历史去重" },
-                        { name: "课堂录屏", author: "匿名",   tag: "工具", desc: "录制屏幕与麦克风，自动分段保存" },
-                        { name: "作业批注", author: "课堂组", tag: "课堂", desc: "在 PDF 上批注并回传给学生" }
-                    ]
+                    model: market.mPlugins
 
                     delegate: PCard {
                         id: marketCard
                         required property var modelData
-                        required property int index
 
                         width: (marketGrid.width - 12) / 2
-                        height: 118
+                        height: 132
                         padding: 14
 
-                        property real offsetY: Theme.revealOffsetY
-                        opacity: 0
-                        transform: Translate { y: marketCard.offsetY }
+                        Column {
+                            width: parent.width
+                            spacing: 6
 
-                        function playReveal() {
-                            enterAnim.stop()
-                            opacity = 0
-                            offsetY = Theme.revealOffsetY
-                            enterAnim.start()
-                        }
+                            Row {
+                                width: parent.width
+                                spacing: 8
 
-                        Component.onCompleted: playReveal()
-
-                        SequentialAnimation {
-                            id: enterAnim
-                            PauseAnimation { duration: (2 + marketCard.index) * Theme.revealStepY }
-                            ParallelAnimation {
-                                NumberAnimation {
-                                    target: marketCard; property: "opacity"; to: 1.0
-                                    duration: Theme.revealDuration; easing.type: Easing.OutCubic
+                                Text {
+                                    width: parent.width - versionText.width - 16
+                                    text: marketCard.modelData.name
+                                    color: Theme.text
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 14
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
                                 }
-                                NumberAnimation {
-                                    target: marketCard; property: "offsetY"; to: 0.0
-                                    duration: Theme.revealDuration; easing.type: Easing.OutCubic
+                                Text {
+                                    id: versionText
+                                    text: "v" + marketCard.modelData.version
+                                    color: Theme.textFaint
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 10
                                 }
                             }
-                        }
 
-                        Text {
-                            text: marketCard.modelData.name
-                            color: Theme.text
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 14
-                            font.weight: Font.DemiBold
-                        }
-                        Text {
-                            anchors.top: parent.top
-                            anchors.topMargin: 22
-                            anchors.right: parent.right
-                            text: "by " + marketCard.modelData.author
-                            color: Theme.textFaint
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 10
-                        }
-                        Text {
-                            anchors.top: parent.top
-                            anchors.topMargin: 28
-                            width: parent.width - 76
-                            text: marketCard.modelData.desc
-                            color: Theme.textDim
-                            font.family: Theme.fontFamily
-                            font.pixelSize: 11
-                            wrapMode: Text.Wrap
-                        }
-                        Rectangle {
-                            anchors.bottom: parent.bottom
-                            anchors.left: parent.left
-                            width: tagLabel.implicitWidth + 14
-                            height: 19
-                            radius: 4
-                            color: Theme.accentPale
                             Text {
-                                id: tagLabel
-                                anchors.centerIn: parent
-                                text: marketCard.modelData.tag
-                                color: Theme.accent
+                                width: parent.width
+                                text: marketCard.modelData.summary
+                                color: Theme.textDim
                                 font.family: Theme.fontFamily
-                                font.pixelSize: 10
+                                font.pixelSize: 11
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                            }
+
+                            Item { width: 1; height: 4 }
+
+                            Row {
+                                width: parent.width
+                                spacing: 8
+
+                                Text {
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    text: marketCard.modelData.installed !== ""
+                                          ? (marketCard.modelData.update
+                                             ? "已装 v" + marketCard.modelData.installed + " · 可更新"
+                                             : "已安装")
+                                          : "未安装"
+                                    color: marketCard.modelData.update ? Theme.accent : Theme.textFaint
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: 10
+                                }
                             }
                         }
+
                         PButton {
                             anchors.bottom: parent.bottom
                             anchors.right: parent.right
                             height: 28
                             paddingH: 14
-                            text: "获取"
-                            enabled: false
+                            text: marketCard.modelData.update
+                                  ? "更新"
+                                  : (marketCard.modelData.installed !== "" ? "已安装" : "安装")
+                            enabled: (marketCard.modelData.status === ""
+                                      || marketCard.modelData.status === "已安装")
+                                     && (marketCard.modelData.update
+                                         || marketCard.modelData.installed === "")
+                            onClicked: {
+                                Market.install(marketCard.modelData.id)
+                                market.syncMarket()
+                            }
+                        }
+
+                        Text {
+                            anchors.bottom: parent.bottom
+                            anchors.left: parent.left
+                            anchors.right: parent.right
+                            anchors.rightMargin: 76
+                            anchors.bottomMargin: 4
+                            text: marketCard.modelData.status
+                            color: marketCard.modelData.status.indexOf("失败") === 0
+                                   ? Theme.error : Theme.textFaint
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            elide: Text.ElideRight
                         }
                     }
                 }
@@ -689,6 +693,7 @@ Item {
             Item { width: 1; height: 1 }
         }
     }
+
 
     // ══════════ 自启动插件列表 ══════════
     AutostartPage {

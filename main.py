@@ -24,6 +24,7 @@ from PySide6.QtWebEngineQuick import QtWebEngineQuick
 
 from autostart_store import AutostartStore
 from launcher_settings import LauncherSettings
+from market import Market
 from msp_graph_host import MspGraphHost
 from msp_paths import nodes_dir
 from plugin_store import PluginStore, start_plugin_server
@@ -206,6 +207,7 @@ def main(argv: list[str] | None = None) -> int:
                       allow_autostart=not (args.screenshot or args.offscreen),
                       start_hidden=start_hidden)
     plugins = PluginStore(PLUGINS_DIR)
+    market = Market(plugins, PLUGINS_DIR)
     # 插件设置页由本地回环服务托管（随机端口），页面与接口同源
     base_url, plugin_httpd = start_plugin_server(plugins)
     plugins.set_base_url(base_url)
@@ -218,6 +220,7 @@ def main(argv: list[str] | None = None) -> int:
     engine.rootContext().setContextProperty("Autostart", autostart)
     engine.rootContext().setContextProperty("AppSettings", settings)
     engine.rootContext().setContextProperty("MspGraph", msp_graph)
+    engine.rootContext().setContextProperty("Market", market)
 
     engine.load(QUrl.fromLocalFile(os.path.join(QML_DIR, "Launcher", "Main.qml")))
     if not engine.rootObjects():

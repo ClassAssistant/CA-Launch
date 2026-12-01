@@ -234,6 +234,24 @@ client = MSPNode("my_client", preset=Preset.LOCAL_AI,
 ```
 
 所以新节点只要按上面的规矩注册，重启启动器（或点「重新扫描」）就会出现在图里。
+## 插件市场（接 Cloudflare R2）
+
+插件页 → 插件市场 现在直接读 Cloudflare 上的索引，不再是占位：
+
+```
+https://dl.raspiserve.top/index/marketplace.json     ← R2 上的索引（3 个插件）
+```
+
+| 能力 | 实现 |
+|---|---|
+| 拉列表 | `market.Market.refresh()` 后台线程 GET 索引，UI 每 400ms 轮询 `stateJson` |
+| 安装 / 更新 | 下载 zip → 校验 sha256 → 检查包结构（顶层目录必须等于插件 id）→ 解压到 `plugins/<id>/` |
+| 更新保留配置 | 解压前备份旧目录，新包里没有的文件（如 `config.json`、`log/`）原样保留 |
+| 下载源 | 先 R2，失败自动回退 Gitee release 镜像 |
+| 状态 | 未安装 / 已安装 / 可更新（版本号不同时显示「更新」） |
+
+发布新包：打包成 `<id>-<版本>.zip`（顶层目录 `<id>/`）→ 上传 R2 →
+可选镜像到 Gitee release → 重建索引。
 ## MSP 管理（嵌入节点图）
 
 自动化 → MSP 管理 里嵌的是 [msp-graph](../../msp-graph) 的 HTML 实现：启动器会在后台起一个
