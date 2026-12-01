@@ -36,6 +36,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -49,6 +50,8 @@ from PySide6.QtCore import QObject, QUrl, Slot
 
 CONFIG_NAME = "config.json"
 CREATE_NO_WINDOW = 0x08000000 if os.name == "nt" else 0
+
+logger = logging.getLogger('launcher.plugins')
 
 _MIME = {
     ".html": "text/html; charset=utf-8",
@@ -355,6 +358,7 @@ class PluginStore(QObject):
         manifest = self._manifest(plugin_dir)
         settings = (manifest.get('settings') or {})
         if str(settings.get('type') or '') != 'native':
+            logger.warning('插件 %s 不是独立设置页类型，忽略', plugin_id)
             return False
 
         proc = self._settings_procs.get(plugin_id)
@@ -382,6 +386,7 @@ class PluginStore(QObject):
         except OSError:
             return False
         self._settings_procs[plugin_id] = new_proc
+        logger.info('打开独立设置页：%s（pid=%s）', plugin_id, new_proc.pid)
         return True
 
     @Slot(str, result=bool)
@@ -416,6 +421,7 @@ class PluginStore(QObject):
         except OSError:
             return False
         self._procs[plugin_id] = proc
+        logger.info('插件已启动：%s（pid=%s）', plugin_id, proc.pid)
         return True
 
     @staticmethod
@@ -458,6 +464,7 @@ class PluginStore(QObject):
             except OSError:
                 pass
         self._procs.pop(plugin_id, None)
+        logger.info('插件已停止：%s', plugin_id)
         return True
 
     @Slot(str, result=bool)

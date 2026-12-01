@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sys
 
@@ -24,6 +25,7 @@ from PySide6.QtWebEngineQuick import QtWebEngineQuick
 
 from autostart_store import AutostartStore
 from launcher_settings import LauncherSettings
+from logging_setup import setup_logging
 from market import Market
 from msp_graph_host import MspGraphHost
 from msp_paths import nodes_dir
@@ -163,6 +165,14 @@ def wire_plugin_cleanup(app: QGuiApplication, plugins: PluginStore, httpd) -> No
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
+    log_path = setup_logging(os.path.join(BASE_DIR, "log"))
+    log = logging.getLogger("launcher")
+    log.info("=" * 60)
+    log.info("课堂助手启动：python=%s", sys.executable)
+    log.info("程序目录：%s", BASE_DIR)
+    log.info("参数：page=%s screenshot=%s offscreen=%s",
+             args.page, bool(args.screenshot), args.offscreen)
+
     if args.offscreen:
         os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
         os.environ.setdefault("QT_QUICK_BACKEND", "software")
@@ -224,11 +234,13 @@ def main(argv: list[str] | None = None) -> int:
 
     engine.load(QUrl.fromLocalFile(os.path.join(QML_DIR, "Launcher", "Main.qml")))
     if not engine.rootObjects():
+        log.error("QML 加载失败：请检查上面的报错信息")
         print("QML 加载失败：请检查上面的报错信息。", file=sys.stderr)
         return 1
 
     window = engine.rootObjects()[0]
     controller.attach(window)
+    log.info("主窗口已创建（start_hidden=%s），进入事件循环", start_hidden)
 
     # 可视化服务：晚一点起，别跟窗口首帧抢 IO；进程随启动器一起退出
     app.aboutToQuit.connect(msp_graph.stop)
@@ -251,6 +263,7 @@ def main(argv: list[str] | None = None) -> int:
 
         QTimer.singleShot(args.screenshot_delay, shoot)
 
+    app.aboutToQuit.connect(lambda: log.info("课堂助手退出"))
     return app.exec()
 
 

@@ -300,6 +300,29 @@ python tools/sync_mspgraph.py --from-local D:\DELL\Code\课堂助手\msp-graph  
 
 > 实现细节：`config/launcher.json` 保存这两个选项；托盘用 QML 的 `Qt.labs.platform.SystemTrayIcon`；
 > 窗口的 `visible` 绑定到 `Runtime.startHidden`，`Win.showMainWindow()` 会把 `hiddenAtBoot` 置 false 并显示窗口。
+## 日志
+
+启动器自己带一套日志（参考课表的做法），写在 `log/` 下：
+
+```
+launcher/log/launcher_2026-12-01.log
+```
+
+| 项 | 说明 |
+|---|---|
+| 分文件 | 每天一个，文件名 `launcher_YYYY-MM-DD.log` |
+| 格式 | `2026-12-01 21:29:43 [INFO   ] launcher.plugins: 插件已启动：countdown（pid=30864）` |
+| 级别 | 文件 INFO，控制台 INFO（带 ANSI 颜色；`pythonw` 无控制台时自动跳过） |
+| 保留 | 默认 7 天，启动时自动清理过期文件 |
+| 编码 | UTF-8（控制台也会先切成 UTF-8，避免中文报 UnicodeEncodeError） |
+
+**记什么**：程序启动/退出、QML 加载失败、插件启动/停止/打开设置页、插件市场拉取与安装、
+可视化服务启动/就绪/异常退出。
+
+**QML 的报错也会进日志**：通过 `qInstallMessageHandler` 挂到 `qt` 这个 logger 上，
+所以插件设置页里的 JS 报错（`file:///... TypeError`）在日志里也能查到，不只是闪一下控制台。
+
+实现见 `logging_setup.py`，在 `main()` 最开始调用 `setup_logging(BASE_DIR / "log")`。
 ## 动效
 
 进入页面（或切换顶部标签 / 二级标签）时：

@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import socket
 import subprocess
@@ -112,6 +113,7 @@ class MspGraphHost(QObject):
 
         self._port = port
         self._tries = 0
+        logging.getLogger('launcher.mspgraph').info('可视化服务启动：pid=%s port=%s', self._proc.pid, port)
         self._set_status("正在启动可视化…")
         self._poll.start()
         return True
@@ -218,6 +220,7 @@ class MspGraphHost(QObject):
     def _check_health(self) -> None:
         if self._proc is None or self._proc.poll() is not None:
             self._poll.stop()
+            logging.getLogger('launcher.mspgraph').error('可视化服务意外退出')
             self._set_status("可视化服务退出了，看看 config/mspgraph-agent.log")
             return
         self._tries += 1
@@ -237,6 +240,7 @@ class MspGraphHost(QObject):
             return                      # 还没起来，等下一次轮询
         self._poll.stop()
         self._url = f"http://127.0.0.1:{self._port}/"
+        logging.getLogger('launcher.mspgraph').info('可视化服务就绪：%s', self._url)
         self._set_status("就绪")
         self.stateChanged.emit()
 

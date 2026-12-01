@@ -108,8 +108,10 @@ class Market(QObject):
             with self._lock:
                 self._entries = plugins
                 self._updated = str(doc.get('updated') or '')
+            logging.getLogger('launcher.market').info('插件索引已更新：%d 个插件', len(plugins))
             self._set_loading(False, '')
         except (urllib.error.URLError, OSError, ValueError) as exc:
+            logging.getLogger('launcher.market').warning('拉取插件索引失败：%s', exc)
             self._set_loading(False, f'连不上插件市场：{exc}')
 
     def _set_loading(self, loading: bool, error: str) -> None:
@@ -153,8 +155,10 @@ class Market(QObject):
 
             self._set_progress(plugin_id, '解压中…')
             self._extract(plugin_id, data)
+            logging.getLogger('launcher.market').info('插件安装完成：%s', plugin_id)
             self._set_progress(plugin_id, '已安装')
         except Exception as exc:  # noqa: BLE001
+            logging.getLogger('launcher.market').error('插件安装失败：%s（%s）', plugin_id, exc)
             self._set_progress(plugin_id, f'失败：{exc}')
         finally:
             self.changed.emit()
