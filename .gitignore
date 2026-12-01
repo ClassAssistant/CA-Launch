@@ -23,6 +23,9 @@ documents/
 
 # 插件运行时配置
 plugins/*/config.json
+
+# 电子课表单独放 Schedule4.0 仓库，这里只按需从插件市场安装
+plugins/schedule/
 plugins/*/log/
 plugins/*/*.json.tmp
 # 大体积录屏：只作本地参考，不入库（需要时再单独加）
