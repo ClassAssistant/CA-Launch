@@ -64,6 +64,24 @@ Item {
     onActiveChanged: if (active) replay()
     Component.onCompleted: replay()
 
+    // ── 启动器打开时自动拉起「自启动列表」────────────────────
+    function autostartOnBoot() {
+        refreshAuto()
+        if (!autoCfg.enabled)
+            return
+        if (activeIds().length === 0)
+            return
+        startLoading()
+    }
+
+    Timer {
+        id: bootAutostart
+        interval: 900          // 等窗口显示完再拉，避免插件窗口被压到后面
+        repeat: false
+        running: typeof Runtime !== "undefined" && Runtime !== null && Runtime.allowAutostart
+        onTriggered: page.autostartOnBoot()
+    }
+
     property var reveals: [classReveal, labelReveal, launchReveal]
 
     function replay() {

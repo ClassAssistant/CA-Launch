@@ -92,13 +92,19 @@ class WindowController(QObject):
 class Runtime(QObject):
     """启动期只读参数，供 QML 读取。"""
 
-    def __init__(self, page: int) -> None:
+    def __init__(self, page: int, allow_autostart: bool = True) -> None:
         super().__init__()
         self._page = page
+        self._allow_autostart = allow_autostart
 
     @Property(int, constant=True)
     def page(self) -> int:
         return self._page
+
+    @Property(bool, constant=True)
+    def allowAutostart(self) -> bool:
+        """截图/离屏运行时不自启动插件，避免污染画面。"""
+        return self._allow_autostart
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -141,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     engine.addImportPath(QML_DIR)
 
     controller = WindowController()
-    runtime = Runtime(args.page)
+    runtime = Runtime(args.page, allow_autostart=not (args.screenshot or args.offscreen))
     plugins = PluginStore(PLUGINS_DIR)
     # 插件设置页由本地回环服务托管（随机端口），页面与接口同源
     base_url, plugin_httpd = start_plugin_server(plugins)

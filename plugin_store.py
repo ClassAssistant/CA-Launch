@@ -1,4 +1,4 @@
-﻿"""已安装插件的目录扫描、宿主侧接口，以及插件设置页的本地托管服务。
+"""已安装插件的目录扫描、宿主侧接口，以及插件设置页的本地托管服务。
 
 插件目录约定（`plugins/<id>/`）：
 
@@ -364,6 +364,28 @@ class PluginStore(QObject):
         self._procs[plugin_id] = proc
         return True
 
+    @staticmethod
+    def _kill_tree(pid: int) -> None:
+        """结束整棵进程树。
+
+        venv 的 python.exe 是个启动器（255 KB），启动时会再拉起真正的解释器；
+        只 terminate 启动器会留下真正在跑的插件，所以必须用 taskkill /T。
+        """
+        if os.name == "nt":
+            try:
+                subprocess.run(
+                    ["taskkill", "/PID", str(pid), "/T", "/F"],
+                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                    creationflags=CREATE_NO_WINDOW, timeout=10,
+                )
+                return
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        try:
+            os.kill(pid, 15)
+        except OSError:
+            pass
+
     @Slot(str, result=bool)
     def stopPlugin(self, plugin_id: str) -> bool:
         proc = self._procs.get(plugin_id)
@@ -372,14 +394,15 @@ class PluginStore(QObject):
         if proc.poll() is not None:      # 已经自己退出了，清掉记录
             self._procs.pop(plugin_id, None)
             return False
+
+        self._kill_tree(proc.pid)
         try:
-            proc.terminate()
             proc.wait(timeout=3)
-        except (OSError, subprocess.TimeoutExpired):
+        except subprocess.TimeoutExpired:
             try:
                 proc.kill()
             except OSError:
-                return False
+                pass
         self._procs.pop(plugin_id, None)
         return True
 
