@@ -115,12 +115,38 @@ def setup_logging(log_dir: Path | str, retention_days: int = DEFAULT_RETENTION_D
         root.addHandler(stream_handler)
 
     install_qt_handler()
+    install_excepthooks()
     cleanup_old_logs(log_dir, retention_days)
 
     setattr(root, _CONFIGURED_ATTR, True)
     logging.getLogger('launcher').info(
         '日志系统已就绪，日志文件：%s', log_path)
     return log_path
+
+
+def install_excepthooks() -> None:
+    """把主线程和后台线程的未捕获异常都写进日志。
+
+    线程里的异常默认只打到 stderr（GUI 打包后根本看不到），
+    这里接住并记成 ERROR，排查时能在 log 里找到完整堆栈。
+    """
+    import threading
+
+    thread_log = logging.getLogger('launcher.thread')
+
+    def thread_hook(args) -> None:  # noqa: ANN001
+        name = getattr(getattr(args, 'thread', None), 'name', '?')
+        thread_log.error('线程 %s 未捕获异常', name,
+                         exc_info=(args.exc_type, args.exc_value, args.exc_traceback))
+
+    threading.excepthook = thread_hook
+
+    def main_hook(exc_type, exc_value, exc_tb) -> None:  # noqa: ANN001
+        if issubclass(exc_type, KeyboardInterrupt):
+            return
+        logging.getLogger('launcher').error('未捕获异常', exc_info=(exc_type, exc_value, exc_tb))
+
+    sys.excepthook = main_hook
 
 
 def install_qt_handler() -> bool:
