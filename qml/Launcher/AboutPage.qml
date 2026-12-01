@@ -26,10 +26,15 @@ Item {
             aboutTitle.play()
             aboutCard.play()
             scopeCard.play()
-        } else {
+        } else if (subIndex === 1) {
             licensePop.restart()
             licenseTitle.play()
             licenseCard.play()
+        } else {
+            settingsPop.restart()
+            settingsTitle.play()
+            bootCard.play()
+            trayCard.play()
         }
     }
 
@@ -50,6 +55,14 @@ Item {
         }
     }
 
+    SequentialAnimation {
+        id: settingsPop
+        NumberAnimation {
+            target: settingsPane; property: "scale"; from: 0.988; to: 1.0
+            duration: 200; easing.type: Easing.OutCubic
+        }
+    }
+
     Image {
         anchors.fill: parent
         source: Qt.resolvedUrl("../../assets/background.png")
@@ -62,8 +75,9 @@ Item {
         id: sidebar
         height: parent.height
         items: [
-            { label: "关于",     icon: "info" },
-            { label: "开源许可", icon: "plugin" }
+            { label: "关于",         icon: "info" },
+            { label: "开源许可",     icon: "plugin" },
+            { label: "启动器的设置", icon: "settings" }
         ]
         currentIndex: page.subIndex
         onSelected: function (i) { page.subIndex = i }
@@ -282,6 +296,177 @@ Item {
                             font.family: Theme.fontFamily
                             font.pixelSize: 11
                             lineHeight: 1.5
+                            wrapMode: Text.Wrap
+                        }
+                    }
+                }
+            }
+
+            Item { width: 1; height: 1 }
+        }
+    }
+
+    // ══════════ 启动器的设置 ══════════
+    Item {
+        id: settingsPane
+        anchors.left: sidebar.right
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.margins: 18
+        opacity: page.subIndex === 2 ? 1 : 0
+        visible: opacity > 0
+        z: page.subIndex === 2 ? 2 : 1
+        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+
+        Column {
+            width: parent.width
+            spacing: 12
+
+            Reveal {
+                id: settingsTitle
+                index: 0
+                width: parent.width
+                height: 24
+                enterX: 0
+                enterY: Theme.revealOffsetY
+
+                Text {
+                    anchors.left: parent.left
+                    anchors.bottom: parent.bottom
+                    text: "启动器的设置"
+                    color: "#FFFFFF"
+                    font.family: Theme.fontFamily
+                    font.pixelSize: 17
+                    font.weight: Font.DemiBold
+                }
+            }
+
+            // ── 开机自启动 ──────────────────────────────
+            Reveal {
+                id: bootCard
+                index: 1
+                width: parent.width
+                height: 104
+                enterX: 0
+                enterY: Theme.revealOffsetY
+
+                PCard {
+                    anchors.fill: parent
+                    padding: 18
+
+                    Column {
+                        width: parent.width
+                        spacing: 8
+
+                        Item {
+                            width: parent.width
+                            height: 24
+
+                            Text {
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "开机自启动"
+                                color: Theme.text
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                            }
+
+                            Switch {
+                                id: bootSwitch
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                checked: false
+                                Component.onCompleted: checked = AppSettings.autoStart
+                                onToggled: {
+                                    if (!AppSettings.setAutoStart(checked))
+                                        checked = AppSettings.autoStart
+                                }
+                            }
+                        }
+
+                        Text {
+                            width: parent.width
+                            text: "登录 Windows 后自动打开课堂助手。写的是当前用户的启动项，不需要管理员权限。"
+                            color: Theme.textDim
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12
+                            lineHeight: 1.5
+                            wrapMode: Text.Wrap
+                        }
+
+                        Text {
+                            width: parent.width
+                            text: ""
+                            Component.onCompleted: text = AppSettings.autoStartCommand
+                            color: Theme.textFaint
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 10
+                            elide: Text.ElideMiddle
+                        }
+                    }
+                }
+            }
+
+            // ── 启动后进托盘 ────────────────────────────
+            Reveal {
+                id: trayCard
+                index: 2
+                width: parent.width
+                height: 168
+                enterX: 0
+                enterY: Theme.revealOffsetY
+
+                PCard {
+                    anchors.fill: parent
+                    padding: 18
+
+                    Column {
+                        width: parent.width
+                        spacing: 8
+
+                        Item {
+                            width: parent.width
+                            height: 24
+
+                            Text {
+                                anchors.left: parent.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "启动后直接进托盘"
+                                color: Theme.text
+                                font.family: Theme.fontFamily
+                                font.pixelSize: 13
+                                font.weight: Font.DemiBold
+                            }
+
+                            Switch {
+                                id: traySwitch
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                checked: false
+                                Component.onCompleted: checked = AppSettings.startToTray
+                                onToggled: AppSettings.setStartToTray(checked)
+                            }
+                        }
+
+                        Text {
+                            width: parent.width
+                            text: "打开启动器时，如果「自启动插件列表」里确实有插件，就把窗口收进右下角托盘，只把插件拉起来。"
+                            color: Theme.textDim
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 12
+                            lineHeight: 1.5
+                            wrapMode: Text.Wrap
+                        }
+
+                        Text {
+                            width: parent.width
+                            text: "下面任一情况仍然会正常显示窗口：\n· 关掉了插件自启动\n· 自启动清单是空的\n· 有插件启动失败"
+                            color: Theme.textFaint
+                            font.family: Theme.fontFamily
+                            font.pixelSize: 11
+                            lineHeight: 1.6
                             wrapMode: Text.Wrap
                         }
                     }

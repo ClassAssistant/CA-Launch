@@ -695,6 +695,9 @@ Item {
             failedName = info.name
             failedReason = "进程没能起来：检查插件目录下的入口文件是否完整"
             failDialog.opened = true
+            // 托盘模式下启动失败 → 把主窗口叫出来
+            if (typeof Win !== "undefined" && Win !== null)
+                Win.showMainWindow()
             return
         }
 

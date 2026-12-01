@@ -88,7 +88,7 @@ Rectangle {
                 { label: "首页",   icon: "home" },
                 { label: "插件",   icon: "plugin" },
                 { label: "自动化", icon: "bolt" },
-                { label: "关于",   icon: "info" }
+                { label: "更多",   icon: "settings" }
             ]
 
             delegate: TabButton {

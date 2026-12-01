@@ -1,18 +1,26 @@
 import QtQuick
+import Qt.labs.platform as Platform
 import Launcher 1.0
 
 /*!
     主窗口：无边框 + 10px 阴影边距 + 8px 圆角，
     顶部是蓝色标题栏（48px，标签居中），下面是四个页面（淡入淡出切换）。
+
+    启动时如果满足「有自启动插件」的条件，窗口先不显示，只留托盘图标；
+    插件全部起来了就一直在托盘里，有失败则由首页把窗口叫出来。
 */
 Window {
     id: win
 
     property int currentIndex: 0
 
+    // 启动时是否隐藏（托盘模式）；true 时窗口不出现，托盘图标可叫回来
+    property bool hiddenAtBoot: typeof Runtime !== "undefined" && Runtime !== null
+                                && Runtime.startHidden
+
     readonly property bool maxed: visibility === Window.Maximized
 
-    visible: true
+    visible: !hiddenAtBoot
     width: 1120
     height: 720
     minimumWidth: 900
@@ -20,6 +28,33 @@ Window {
     title: "课堂助手"
     flags: Qt.Window | Qt.FramelessWindowHint
     color: "transparent"
+
+    // ── 托盘 ─────────────────────────────────────────────
+    Platform.SystemTrayIcon {
+        id: tray
+        objectName: "tray"
+        visible: true
+        icon.source: Qt.resolvedUrl("../../assets/class.png")
+        tooltip: "课堂助手"
+
+        menu: Platform.Menu {
+            Platform.MenuItem {
+                text: "显示主窗口"
+                onTriggered: Win.showMainWindow()
+            }
+            Platform.MenuSeparator {}
+            Platform.MenuItem {
+                text: "退出"
+                onTriggered: Win.quitApp()
+            }
+        }
+
+        onActivated: function (reason) {
+            if (reason === Platform.SystemTrayIcon.Trigger
+                    || reason === Platform.SystemTrayIcon.DoubleClick)
+                Win.showMainWindow()
+        }
+    }
 
     // 首页「自启动设置」→ 插件页的自启动子页
     function openAutostartSettings() {

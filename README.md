@@ -1,4 +1,4 @@
-﻿# 课堂助手启动器 · 界面骨架 v0.3
+# 课堂助手启动器 · 界面骨架 v0.3
 
 用 **PySide6 + QML** 还原 PCL2 的窗口形态：蓝色渐变标题栏 + 居中标签、背景图铺满整页、
 左侧半透明面板 / 二级导航、白卡片压在图上，并带逐条入场动画。
@@ -150,6 +150,25 @@ plugins/countdown/
 | ![倒计时窗口](docs/screenshots/plugin-countdown.png) | ![节日倒计时](docs/screenshots/plugin-countdown-festival.png) |
 | ![关机提醒](docs/screenshots/plugin-autoshutdown.png) | ![自动关机设置](docs/screenshots/plugin-autoshutdown-settings.png) |
 
+## 启动器的设置（更多 → 启动器的设置）
+
+顶部最后一个标签是「更多」，左侧导航在原有的 关于 / 开源许可 下面多了一项 **启动器的设置**：
+
+| 选项 | 作用 |
+|---|---|
+| **开机自启动** | 登录 Windows 后自动打开启动器。写的是当前用户的注册表启动项 `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`，不需要管理员权限；面板里会显示实际写入的命令行 |
+| **启动后直接进托盘** | 启动器打开时，如果「自启动插件列表」里有插件，就把窗口收进右下角托盘，只把插件拉起来 |
+
+**什么时候仍然会显示窗口**（三条回退，缺一不可）：
+
+1. 关掉了插件自启动（`config/autostart.json` 的 `enabled` 为 false）；
+2. 自启动清单是空的；
+3. **有插件启动失败**（失败对话框弹出的同时，主窗口会被叫出来）。
+
+托盘图标：单击 / 双击 = 显示主窗口；右键菜单 = 显示主窗口 / 退出。
+
+> 实现细节：`config/launcher.json` 保存这两个选项；托盘用 QML 的 `Qt.labs.platform.SystemTrayIcon`；
+> 窗口的 `visible` 绑定到 `Runtime.startHidden`，`Win.showMainWindow()` 会把 `hiddenAtBoot` 置 false 并显示窗口。
 ## 动效
 
 进入页面（或切换顶部标签 / 二级标签）时：

@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import sys
 
@@ -22,6 +23,7 @@ from PySide6.QtQuick import QQuickWindow  # noqa: F401  确保 QML Window 按 QQ
 from PySide6.QtWebEngineQuick import QtWebEngineQuick
 
 from autostart_store import AutostartStore
+from launcher_settings import LauncherSettings
 from plugin_store import PluginStore, start_plugin_server
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -75,6 +77,28 @@ class WindowController(QObject):
         if self._window is not None:
             self._window.close()
 
+    # ── 托盘相关：显示 / 隐藏 / 退出 ──────────────────────
+    @Slot()
+    def showMainWindow(self) -> None:
+        if self._window is None:
+            return
+        try:
+            self._window.setProperty("hiddenAtBoot", False)
+        except RuntimeError:
+            pass
+        self._window.show()
+        self._window.raise_()
+        self._window.requestActivate()
+
+    @Slot()
+    def hideMainWindow(self) -> None:
+        if self._window is not None:
+            self._window.hide()
+
+    @Slot()
+    def quitApp(self) -> None:
+        QGuiApplication.quit()
+
     @Slot()
     def startSystemMove(self) -> None:
         if self._window is not None:
@@ -92,10 +116,12 @@ class WindowController(QObject):
 class Runtime(QObject):
     """启动期只读参数，供 QML 读取。"""
 
-    def __init__(self, page: int, allow_autostart: bool = True) -> None:
+    def __init__(self, page: int, allow_autostart: bool = True,
+                 start_hidden: bool = False) -> None:
         super().__init__()
         self._page = page
         self._allow_autostart = allow_autostart
+        self._start_hidden = start_hidden
 
     @Property(int, constant=True)
     def page(self) -> int:
@@ -105,6 +131,11 @@ class Runtime(QObject):
     def allowAutostart(self) -> bool:
         """截图/离屏运行时不自启动插件，避免污染画面。"""
         return self._allow_autostart
+
+    @Property(bool, constant=True)
+    def startHidden(self) -> bool:
+        """启动时直接进托盘（由「启动后进托盘」+ 自启动清单共同决定）。"""
+        return self._start_hidden
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -147,7 +178,24 @@ def main(argv: list[str] | None = None) -> int:
     engine.addImportPath(QML_DIR)
 
     controller = WindowController()
-    runtime = Runtime(args.page, allow_autostart=not (args.screenshot or args.offscreen))
+    autostart = AutostartStore(os.path.join(BASE_DIR, "config", "autostart.json"))
+    settings = LauncherSettings(os.path.join(BASE_DIR, "config", "launcher.json"))
+
+    # 启动时是否直接进托盘：
+    #   开了「启动后进托盘」+ 插件自启动开着 + 当前清单里有插件 → 隐藏窗口
+    #   任何一个不满足（关掉自启动、清单为空、截图运行）→ 正常显示窗口
+    start_hidden = False
+    if settings.startToTray and not (args.screenshot or args.offscreen):
+        try:
+            state = json.loads(autostart.activeJson())
+            ids = (state.get("list") or {}).get("plugins") or []
+            start_hidden = bool(state.get("enabled")) and len(ids) > 0
+        except (ValueError, TypeError):
+            start_hidden = False
+
+    runtime = Runtime(args.page,
+                      allow_autostart=not (args.screenshot or args.offscreen),
+                      start_hidden=start_hidden)
     plugins = PluginStore(PLUGINS_DIR)
     # 插件设置页由本地回环服务托管（随机端口），页面与接口同源
     base_url, plugin_httpd = start_plugin_server(plugins)
@@ -155,11 +203,11 @@ def main(argv: list[str] | None = None) -> int:
 
     wire_plugin_cleanup(app, plugins, plugin_httpd)
 
-    autostart = AutostartStore(os.path.join(BASE_DIR, "config", "autostart.json"))
     engine.rootContext().setContextProperty("Win", controller)
     engine.rootContext().setContextProperty("Runtime", runtime)
     engine.rootContext().setContextProperty("Plugins", plugins)
     engine.rootContext().setContextProperty("Autostart", autostart)
+    engine.rootContext().setContextProperty("AppSettings", settings)
 
     engine.load(QUrl.fromLocalFile(os.path.join(QML_DIR, "Launcher", "Main.qml")))
     if not engine.rootObjects():
