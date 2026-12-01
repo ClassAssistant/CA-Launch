@@ -9,6 +9,7 @@ __pycache__/
 # 截图临时产物
 _shot_*.png
 _smoke_*.png
+_chk_*.png
 
 # 编辑器
 .vscode/
