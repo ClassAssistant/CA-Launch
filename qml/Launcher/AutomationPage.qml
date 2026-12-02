@@ -18,6 +18,8 @@ Item {
     property bool mspReady: false
     property string mspUrl: ""
     property string mspStatus: "未启动"
+    // 节点能力清单（工具 / 信号的详细说明），由 Python 侧生成后注入节点详情页
+    property string nodeApiJson: ""
 
     function syncMsp() {
         if (typeof MspGraph === "undefined" || MspGraph === null)
@@ -28,7 +30,96 @@ Item {
             mspUrl = MspGraph.url
         if (mspStatus !== MspGraph.status)
             mspStatus = MspGraph.status
+        if (nodeApiJson !== MspGraph.nodeApiJson)
+            nodeApiJson = MspGraph.nodeApiJson
     }
+
+    // 把节点能力清单塞进网页，并挂一段脚本把详情面板补全。
+    // 之所以注入而不是改 tools/mspgraph：那是上游快照，改了会被同步覆盖。
+    function injectNodeApi() {
+        if (!mspReady)
+            return
+        graphView.runJavaScript("window.__CA_NODE_API=" +
+                                (page.nodeApiJson && page.nodeApiJson.length > 2
+                                 ? page.nodeApiJson : "{}") + ";")
+        graphView.runJavaScript(page.nodeApiScript)
+    }
+
+    // 注入到 msp-graph 详情面板里的脚本：在「能力 / 工具」下面补一块
+    // 「对外功能 / 对外信号」，把每个工具的参数、返回值都列出来。
+    readonly property string nodeApiScript: [
+        "(function(){",
+        "  if (window.__caNodeApiInstalled) { if (window.__caNodeApiRender) window.__caNodeApiRender(); return; }",
+        "  window.__caNodeApiInstalled = true;",
+        "  var ESC = function(s){ return String(s == null ? '' : s).replace(/[&<>\"]/g,",
+        "    function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;'}[c]; }); };",
+        "  function nodeId(){",
+        "    var m = (window.location.hash || '').match(/#\\/node\\/([^\\/?]+)/);",
+        "    return m ? decodeURIComponent(m[1]) : '';",
+        "  }",
+        "  function rows(list){",
+        "    if (!list || !list.length) return '<span class=\"empty\">无</span>';",
+        "    return list.map(function(f){",
+        "      return '<div class=\"ca-field\"><code>' + ESC(f.name) + '</code>' +",
+        "        '<span class=\"ca-type\">' + ESC(f.type) + (f.required ? ' · 必填' : ' · 可选') + '</span>' +",
+        "        '<span class=\"ca-desc\">' + ESC(f.desc || '') + '</span></div>';",
+        "    }).join('');",
+        "  }",
+        "  function render(){",
+        "    var body = document.getElementById('detailBody');",
+        "    if (!body) return;",
+        "    var api = (window.__CA_NODE_API || {})[nodeId()];",
+        "    var old = body.querySelector('.ca-node-api');",
+        "    var sig = api ? (nodeId() + '|' + api.tools.length + '|' + api.signals.length) : '';",
+        "    if (old && old.getAttribute('data-sig') === sig) return;",
+        "    if (old) old.remove();",
+        "    if (!api) return;",
+        "    var html = '<div class=\"ca-node-api\" data-sig=\"' + ESC(sig) + '\">';",
+        "    html += '<div class=\"section-label\">对外功能（自动化里直接调用）</div>';",
+        "    if (api.tools && api.tools.length) {",
+        "      api.tools.forEach(function(t){",
+        "        html += '<div class=\"ca-card\"><div class=\"ca-name\"><code>' + ESC(t.name) + '</code>' +",
+        "          '<span class=\"ca-sum\">' + ESC(t.summary || '') + '</span></div>';",
+        "        html += '<div class=\"ca-sub\">输入参数</div>' + rows(t.inputs);",
+        "        html += '<div class=\"ca-sub\">返回字段</div>' + rows(t.outputs);",
+        "        html += '</div>';",
+        "      });",
+        "    } else { html += '<span class=\"empty\">该节点没有对外功能</span>'; }",
+        "    html += '<div class=\"section-label\">对外信号（节点主动广播）</div>';",
+        "    if (api.signals && api.signals.length) {",
+        "      api.signals.forEach(function(s){",
+        "        html += '<div class=\"ca-card\"><div class=\"ca-name\"><code>' + ESC(s.name) + '</code>' +",
+        "          '<span class=\"ca-sum\">' + ESC(s.summary || '') + '</span></div>';",
+        "        html += '<div class=\"ca-sub\">触发时机：' + ESC(s.trigger || '—') + '</div>';",
+        "        html += '<div class=\"ca-sub\">载荷字段</div>' + rows(s.payload);",
+        "        html += '</div>';",
+        "      });",
+        "    } else { html += '<span class=\"empty\">该节点不广播信号</span>'; }",
+        "    html += '</div>';",
+        "    body.insertAdjacentHTML('beforeend', html);",
+        "    if (!document.getElementById('ca-node-api-css')) {",
+        "      var css = document.createElement('style');",
+        "      css.id = 'ca-node-api-css';",
+        "      css.textContent = '.ca-node-api{margin-top:14px}' +",
+        "        '.ca-card{border:1px solid rgba(0,0,0,.10);border-radius:8px;padding:10px 12px;margin:8px 0;background:rgba(0,0,0,.02)}' +",
+        "        '.ca-name{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}' +",
+        "        '.ca-name code{font-family:Consolas,monospace;font-size:13px;color:#1370F3}' +",
+        "        '.ca-sum{font-size:12px;color:#555;opacity:.85}' +",
+        "        '.ca-sub{margin:8px 0 4px;font-size:11px;color:#777;font-weight:600}' +",
+        "        '.ca-field{display:flex;gap:8px;align-items:baseline;padding:2px 0;font-size:12px}' +",
+        "        '.ca-field code{font-family:Consolas,monospace;color:#0B5BCB;min-width:110px}' +",
+        "        '.ca-type{color:#8a8a8a;min-width:86px;font-size:11px}' +",
+        "        '.ca-desc{color:#444;opacity:.9}';",
+        "      document.head.appendChild(css);",
+        "    }",
+        "  }",
+        "  window.__caNodeApiRender = render;",
+        "  var obs = new MutationObserver(function(){ render(); });",
+        "  obs.observe(document.body, { childList: true, subtree: true });",
+        "  window.addEventListener('hashchange', function(){ setTimeout(render, 80); });",
+        "  setTimeout(render, 300);",
+        "})();"
+    ].join("\n")
 
     // 切到这一个子页时强制让网页重新拉一次节点表。
     // 原因：网页自己每 5 秒轮询一次，但只在 document 可见时跑；而且启动器刚打开时
@@ -58,6 +149,7 @@ Item {
     onActiveChanged: if (active) { replaySidebar(); replayContent(); syncMsp(); page.scheduleRefresh() }
     onSubIndexChanged: { replayContent(); page.scheduleRefresh() }
     onMspReadyChanged: if (mspReady) page.scheduleRefresh()
+    onNodeApiJsonChanged: page.injectNodeApi()
     Component.onCompleted: { replaySidebar(); replayContent(); syncMsp() }
 
     function scheduleRefresh() {
@@ -218,6 +310,7 @@ Item {
                                 "  '.brand{display:none!important}' +" +
                                 "  '.topbar{padding-top:8px!important;padding-bottom:8px!important}';" +
                                 "document.head.appendChild(css);")
+                            page.injectNodeApi()
                         }
                     }
                 }

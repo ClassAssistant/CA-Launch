@@ -47,6 +47,7 @@ class MspGraphHost(QObject):
         self._port: int = 0
         self._url: str = ""
         self._status: str = "未启动"
+        self._node_api_json: str = "{}"
         self._tries: int = 0
         self._job = None
 
@@ -67,6 +68,11 @@ class MspGraphHost(QObject):
     @Property(str, notify=stateChanged)
     def status(self) -> str:
         return self._status
+
+    @Property(str, constant=True)
+    def nodeApiJson(self) -> str:
+        """节点能力清单（工具 / 信号的详细说明），供节点详情页注入。"""
+        return self._node_api_json
 
     @Property(str, constant=True)
     def nodesPath(self) -> str:
@@ -210,6 +216,13 @@ class MspGraphHost(QObject):
                     "tools": tools,
                 })
         payload = {"nodes": nodes}
+        # 顺带刷新节点能力清单（工具/信号的详细说明，供详情页注入）
+        try:
+            from node_api import to_json
+
+            self._node_api_json = to_json(self._plugins_dir) if self._plugins_dir else "{}"
+        except Exception as exc:  # noqa: BLE001
+            logging.getLogger('launcher.mspgraph').warning('生成节点能力清单失败：%s', exc)
         try:
             self._config_dir.mkdir(parents=True, exist_ok=True)
             self._overlay_path.write_text(
