@@ -1,7 +1,7 @@
 {
   "id": "autoshutdown",
   "name": "自动关机",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "author": "课堂助手",
   "description": "到设定时间弹出提醒窗口，倒计时结束后自动关机；倒计时期间可以取消。同时作为 MSP 节点提供 shutdown 工具。",
   "icon": "icon.svg",
@@ -14,8 +14,14 @@
   },
   "msp": {
     "node": "autoshutdown",
-    "tools": ["shutdown"]
+    "tools": [
+      "shutdown"
+    ]
   },
-  "tags": ["课堂", "系统", "工具"],
+  "tags": [
+    "课堂",
+    "系统",
+    "工具"
+  ],
   "homepage": ""
 }

@@ -1,7 +1,7 @@
 {
   "id": "countdown",
   "name": "倒计时",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "author": "课堂助手",
   "description": "无边框悬浮窗倒计时：高考、中考、期末考，或春节、国庆等任意日期。显示文字可用 {name} {year} {days} 等占位符自定义。",
   "icon": "icon.svg",
@@ -12,6 +12,10 @@
     "entry": "settings/index.html",
     "title": "倒计时"
   },
-  "tags": ["课堂", "倒计时", "工具"],
+  "tags": [
+    "课堂",
+    "倒计时",
+    "工具"
+  ],
   "homepage": ""
 }
