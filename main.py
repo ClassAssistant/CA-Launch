@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""课堂助手启动器 —— 界面骨架（PySide6 + QML）。
+"""课堂助手启动器（PySide6 + QML）。
 
-这一版只做窗口与页面：顶部标签、左侧二级导航、首页启动面板。
-插件市场 / MSP 管理 / 自动化编辑里的内容都是占位，按钮不接任何逻辑。
+无边框窗口 + PCL2 风格动效，负责管理插件：一键启动、自启动清单、
+插件市场（Cloudflare R2 + Gitee 镜像）、MSP 节点可视化与日志。
 
 用法：
     python main.py                      # 正常启动
@@ -15,9 +15,10 @@ import argparse
 import json
 import logging
 import os
+import platform
 import sys
 
-from PySide6.QtCore import Property, QObject, Qt, QTimer, QUrl, Slot
+from PySide6.QtCore import Property, QObject, Qt, QTimer, QUrl, Slot, qVersion
 from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtQml import QQmlApplicationEngine
 from PySide6.QtQuick import QQuickWindow  # noqa: F401  确保 QML Window 按 QQuickWindow 包装
@@ -32,6 +33,9 @@ from msp_paths import nodes_dir
 from plugin_store import PluginStore, start_plugin_server
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+#: 启动器版本（关于页显示）
+APP_VERSION = "1.0.0"
 QML_DIR = os.path.join(BASE_DIR, "qml")
 PLUGINS_DIR = os.path.join(BASE_DIR, "plugins")
 
@@ -127,6 +131,11 @@ class Runtime(QObject):
         self._page = page
         self._allow_autostart = allow_autostart
         self._start_hidden = start_hidden
+        self._version = APP_VERSION
+        self._app_dir = BASE_DIR
+        self._log_dir = os.path.join(BASE_DIR, 'log')
+        self._qt_version = qVersion()
+        self._python_version = platform.python_version()
 
     @Property(int, constant=True)
     def page(self) -> int:
@@ -136,6 +145,31 @@ class Runtime(QObject):
     def allowAutostart(self) -> bool:
         """截图/离屏运行时不自启动插件，避免污染画面。"""
         return self._allow_autostart
+
+    @Property(str, constant=True)
+    def version(self) -> str:
+        """启动器版本号。"""
+        return self._version
+
+    @Property(str, constant=True)
+    def appDir(self) -> str:
+        """程序所在目录。"""
+        return self._app_dir
+
+    @Property(str, constant=True)
+    def logDir(self) -> str:
+        """日志目录。"""
+        return self._log_dir
+
+    @Property(str, constant=True)
+    def qtVersion(self) -> str:
+        """Qt 运行时版本。"""
+        return self._qt_version
+
+    @Property(str, constant=True)
+    def pythonVersion(self) -> str:
+        """Python 版本。"""
+        return self._python_version
 
     @Property(bool, constant=True)
     def startHidden(self) -> bool:
