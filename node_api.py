@@ -133,8 +133,18 @@ def build_node_api(plugins_dir: Path) -> Dict[str, Dict[str, Any]]:
             "signals": [],
         }
 
-        # 1) 自带清单（电子课表）
-        catalog = _load_json(child / "Config" / "msp" / "catalog.json")
+        # 1) 自带清单：先看启动器里的 .msp/<id>/catalog.json（插件在启动器里时数据放这），
+        #    再看插件目录（独立运行 / 旧版本）
+        candidates = [
+            plugins_dir.parent / '.msp' / child.name / 'catalog.json',
+            child / '.msp' / 'catalog.json',
+            child / 'Config' / 'msp' / 'catalog.json',
+        ]
+        catalog = None
+        for candidate in candidates:
+            catalog = _load_json(candidate)
+            if isinstance(catalog, dict):
+                break
         if isinstance(catalog, dict):
             for tool in catalog.get("tools") or []:
                 if not isinstance(tool, dict) or not tool.get("enabled", True):
