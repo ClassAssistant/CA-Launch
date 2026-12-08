@@ -235,7 +235,14 @@ install(id)：
 | `src/page.js` | 上传页（新插件/更新插件、自动查版本、建议下一个版本号） |
 | `wrangler.toml` | R2 绑定 `PACKAGES` → 桶 `ca-market`，`GITEE_*` 变量 |
 
-上传接口鉴权：**Cloudflare Access** 注入的 `cf-access-jwt-assertion`，或 `DEV_TOKEN`（联调用，别留）。
+上传接口鉴权：由 `wrangler.toml` 的 `OPEN_UPLOAD` 控制。
+
+- `OPEN_UPLOAD = "1"`（当前）→ **公开上传**，不需要登录，谁都能传；
+- `OPEN_UPLOAD = "0"` → 需要 Cloudflare Access 注入的 `cf-access-jwt-assertion`，或 `DEV_TOKEN`（联调用，别留）。
+
+> 2026-12-08 按需求临时删掉了 Access 应用、把 `OPEN_UPLOAD` 设为 1，上传页对所有人开放。
+> 要恢复：在 Cloudflare Zero Trust → Access → Applications 重新建一个 `admin.raspiserve.top` 的应用，
+> 再把 `OPEN_UPLOAD` 改回 `0` 并 `wrangler deploy`。
 
 部署：
 
@@ -636,7 +643,7 @@ print(c.call("schedule4", "get-lesson-state", {}))
 |---|---|
 | 启动器仓库 | `https://github.com/ClassAssistant/CA-Launch` |
 | 课表仓库 | `https://github.com/ClassAssistant/Schedule4.0` |
-| 市场服务端 | 本仓库 `market-worker/`（Cloudflare Worker `ca-market-admin`，`admin.raspiserve.top`，Access 保护） |
+| 市场服务端 | 本仓库 `market-worker/`（Cloudflare Worker `ca-market-admin`，`admin.raspiserve.top`，**当前公开上传**，见 5.3） |
 | 市场存储 | Cloudflare R2 桶 `ca-market`（账号 `6655c3a6d86d64d521ea83b66c817cdb`） |
 | 市场公网 | `https://dl.raspiserve.top` |
 | Gitee 镜像仓库 | `class-assistant-update/ca-plugin-market` |

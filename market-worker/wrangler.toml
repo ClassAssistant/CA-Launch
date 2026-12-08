@@ -1,6 +1,8 @@
 ﻿name = "ca-market-admin"
 main = "src/index.js"
 compatibility_date = "2026-11-01"
+# 顺便开一个 *.workers.dev 的免登录入口（自定义域名仍受 Access 保护）
+workers_dev = true
 
 # R2 桶（插件包）
 [[r2_buckets]]
@@ -13,6 +15,8 @@ GITEE_OWNER  = "class-assistant-update"
 GITEE_REPO   = "ca-plugin-market"
 GITEE_BRANCH = "master"
 MAX_BYTES    = "20971520"
+# 上传鉴权：1 = 开放上传（不需要登录）；0 = 需要 Access / DEV_TOKEN
+OPEN_UPLOAD = "1"
 
 # 自定义域名稍后在控制台绑定（避免部署时要求 Zone 权限）
 # [[routes]]

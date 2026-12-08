@@ -77,14 +77,18 @@ async function pluginInfo(url, env) {
 //  上传
 // ================================================================
 async function upload(request, env) {
-  // 正常路径：Access 注入的 JWT
-  // 测试路径：DEV_TOKEN 存在且请求头匹配（联调用，测试完删除该 secret）
+  // 上传鉴权：
+  //   OPEN_UPLOAD=1（默认）→ 任何人都能上传（临时开放，见 wrangler.toml）；
+  //   OPEN_UPLOAD=0          → 恢复 Cloudflare Access / DEV_TOKEN 校验。
+  const openUpload = String(env.OPEN_UPLOAD ?? '1') === '1';
   const hasAccess = request.headers.get('cf-access-jwt-assertion');
   const devToken = env.DEV_TOKEN;
   const isDev = !!devToken && request.headers.get('x-dev-token') === devToken;
-  if (!hasAccess && !isDev) {
-    return json({ ok: false, error: '需要先通过 Cloudflare Access 登录' }, 401);
+  if (!openUpload && !hasAccess && !isDev) {
+    return json({ ok: false, error: '上传需要登录（Cloudflare Access）' }, 401);
   }
+  // 有 Access 时记录上传人；开放模式下就是匿名
+  const uploader = request.headers.get('cf-access-authenticated-user-email') || '';
 
   const id = (request.headers.get('x-plugin-id') || '').trim().toLowerCase();
   const version = (request.headers.get('x-plugin-version') || '').trim();
